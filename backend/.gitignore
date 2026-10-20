@@ -1,0 +1,24 @@
+# Python Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+
+# Byte-compiled / optimized files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local environment configuration
+.env
+.env.local
+
+# Testing and caches
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local backups
+backups/
+*.tar.gz
+

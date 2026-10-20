@@ -1,0 +1,202 @@
+{
+  "matched_and_extracted": [
+    {
+      "document_id": "key-2026-27",
+      "filename": "Key_to_Budget_Document_2026.pdf",
+      "status": "completed",
+      "total_pages": 10,
+      "pages_with_text": 9,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\key-2026-27.json",
+      "reused": false
+    },
+    {
+      "document_id": "bs-2026-27",
+      "filename": "Budget_Speech_2026-2027.pdf",
+      "status": "completed",
+      "total_pages": 65,
+      "pages_with_text": 63,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bs-2026-27.json",
+      "reused": false
+    },
+    {
+      "document_id": "bag-2026-27",
+      "filename": "Budget_at_a_Glance_2026-27.pdf",
+      "status": "completed",
+      "total_pages": 25,
+      "pages_with_text": 23,
+      "extracted_file": "c:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bag-2026-27.json",
+      "reused": true
+    },
+    {
+      "document_id": "rec-2026-27",
+      "filename": "receipt_budget_2026_2027.pdf",
+      "status": "completed",
+      "total_pages": 104,
+      "pages_with_text": 100,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\rec-2026-27.json",
+      "reused": false
+    },
+    {
+      "document_id": "bs-2025-26",
+      "filename": "Budget_Speech_2025-26.pdf",
+      "status": "completed",
+      "total_pages": 60,
+      "pages_with_text": 58,
+      "extracted_file": "c:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bs-2025-26.json",
+      "reused": true
+    },
+    {
+      "document_id": "bag-2025-26",
+      "filename": "budget_at_a_glance_2025-2026.pdf",
+      "status": "completed",
+      "total_pages": 23,
+      "pages_with_text": 23,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bag-2025-26.json",
+      "reused": false
+    },
+    {
+      "document_id": "bs-2024-25",
+      "filename": "Budget_Speech_2024-25.pdf",
+      "status": "completed",
+      "total_pages": 62,
+      "pages_with_text": 60,
+      "extracted_file": "c:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bs-2024-25.json",
+      "reused": true
+    },
+    {
+      "document_id": "bag-2024-25",
+      "filename": "Budget at a Glance_2024_2025.pdf",
+      "status": "completed",
+      "total_pages": 5,
+      "pages_with_text": 5,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bag-2024-25.json",
+      "reused": false
+    },
+    {
+      "document_id": "key-2024-25",
+      "filename": "Key_to_Budget_Document_2024.pdf",
+      "status": "completed",
+      "total_pages": 9,
+      "pages_with_text": 8,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\key-2024-25.json",
+      "reused": false
+    },
+    {
+      "document_id": "bs-2023-24",
+      "filename": "Budget_Speech_2023_2024.pdf",
+      "status": "completed",
+      "total_pages": 58,
+      "pages_with_text": 56,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bs-2023-24.json",
+      "reused": false
+    },
+    {
+      "document_id": "bs-2022-23",
+      "filename": "Budget_Speech2022-2023pdf.pdf",
+      "status": "completed",
+      "total_pages": 38,
+      "pages_with_text": 34,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bs-2022-23.json",
+      "reused": false
+    },
+    {
+      "document_id": "bag-2022-23",
+      "filename": "budget_at_a_glance2022_2023.pdf",
+      "status": "completed",
+      "total_pages": 23,
+      "pages_with_text": 18,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bag-2022-23.json",
+      "reused": false
+    },
+    {
+      "document_id": "bs-2021-22",
+      "filename": "Budget_Speech_2021-2022.pdf",
+      "status": "completed",
+      "total_pages": 65,
+      "pages_with_text": 65,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bs-2021-22.json",
+      "reused": false
+    },
+    {
+      "document_id": "bs-2020-21",
+      "filename": "Budget_Speech_2020_2021.pdf",
+      "status": "completed",
+      "total_pages": 72,
+      "pages_with_text": 72,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bs-2020-21.json",
+      "reused": false
+    },
+    {
+      "document_id": "bs-2019-20",
+      "filename": "Budget_Speech_2019_2020.pdf",
+      "status": "completed",
+      "total_pages": 66,
+      "pages_with_text": 66,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bs-2019-20.json",
+      "reused": false
+    },
+    {
+      "document_id": "bs-2018-19",
+      "filename": "budget_2018_2019.pdf",
+      "status": "completed",
+      "total_pages": 62,
+      "pages_with_text": 62,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bs-2018-19.json",
+      "reused": false
+    },
+    {
+      "document_id": "bs-2017-18",
+      "filename": "bs_2017-2018.pdf",
+      "status": "completed",
+      "total_pages": 58,
+      "pages_with_text": 58,
+      "extracted_file": "C:\\Users\\datta\\Downloads\\rag\\rag\\backend\\data\\extracted\\bs-2017-18.json",
+      "reused": false
+    }
+  ],
+  "unmatched_files": [
+    {
+      "filename": "bs_2016_2017.pdf",
+      "doc_type": "budget_speech",
+      "financial_year": "2016-17",
+      "pages": 77,
+      "reason": "Out of scope: Document collection manifest covers FY 2017-18 through FY 2026-27. No manifest record exists for FY 2016-17."
+    },
+    {
+      "filename": "budget at a glance 2019-2020.pdf",
+      "doc_type": "budget_at_a_glance",
+      "financial_year": "2019-20",
+      "pages": 5,
+      "reason": "Manifest omission: No 'budget_at_a_glance' record exists in the manifest for FY 2019-20 (only bs-2019-20 and bs-2019-20-interim are tracked)."
+    },
+    {
+      "filename": "budget_at_a_glance_2020_2021.pdf",
+      "doc_type": "budget_at_a_glance",
+      "financial_year": "2020-21",
+      "pages": 19,
+      "reason": "Manifest omission: No 'budget_at_a_glance' record exists in the manifest for FY 2020-21 (only bs-2020-21 and fb-2020-21 are tracked)."
+    },
+    {
+      "filename": "budget_at_a_glance_2021_2022.pdf",
+      "doc_type": "budget_at_a_glance",
+      "financial_year": "2021-22",
+      "pages": 19,
+      "reason": "Manifest omission: No 'budget_at_a_glance' record exists in the manifest for FY 2021-22 (only bs-2021-22 and fb-2021-22 are tracked)."
+    },
+    {
+      "filename": "BUDGET AT A GLANCE_2023_2024.pdf",
+      "doc_type": "budget_at_a_glance",
+      "financial_year": "2023-24",
+      "pages": 5,
+      "reason": "Manifest omission: No 'budget_at_a_glance' record exists in the manifest for FY 2023-24 (only bs-2023-24 and fb-2023-24 are tracked)."
+    },
+    {
+      "filename": "Key_to_Budget_Document_2023.pdf",
+      "doc_type": "key_to_budget",
+      "financial_year": "2023-24",
+      "pages": 10,
+      "reason": "Manifest omission: No 'key_to_budget' record exists in the manifest for FY 2023-24 (only bs-2023-24 and fb-2023-24 are tracked)."
+    }
+  ],
+  "total_manifest": 29
+}

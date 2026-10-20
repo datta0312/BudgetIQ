@@ -1,0 +1,17 @@
+node_modules
+dist
+.env
+.env.local
+.DS_Store
+backend/.env
+backend/.env.local
+backend/venv/
+backend/.venv/
+backend/__pycache__/
+*.py[cod]
+.pytest_cache/
+backend/backups/
+backups/
+*.tar.gz
+
+
