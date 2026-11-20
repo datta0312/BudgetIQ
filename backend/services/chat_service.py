@@ -1,21 +1,28 @@
-"""Chat service for BudgetIQ Phase 6 RAG-based answer generation.
+"""Chat service for BudgetIQ – two-stage RAG with Cross-Encoder reranking.
 
 Provides:
-- Retrieval-Augmented Generation (RAG) using persistent ChromaDB budget chunks
+- Stage 1: Semantic retrieval using persistent ChromaDB (top-20 candidate chunks)
+- Stage 2: Cross-Encoder reranking to select the best 5–8 chunks
 - Groq LLM generation via the official groq Python SDK
 - Strict factual grounding based solely on official Union Budget documents
-- Source attribution including document title, financial year, page number, and chunk ID
+- Source attribution including document title, financial year, page number, chunk ID,
+  similarity score, and cross-encoder relevance score
 - Backward-compatible mock response generator for Phase 2 fallback
 """
 
 import os
 import re
+import time
 import logging
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from dotenv import load_dotenv
 
 from services.vector_service import VectorService, sanitize_filter_value
+from reranking.config import RerankingConfig
+from reranking.reranker import get_reranker_instance
+from caching.config import CacheConfig
+from caching.cache_service import get_cache_instance, generate_cache_key
 
 logger = logging.getLogger("budgetiq.chat_service")
 
@@ -78,17 +85,22 @@ def generate_rag_chat_response(
     question: str,
     financial_year: Optional[str] = None,
     top_k: int = 5,
+    use_reranking: Optional[bool] = None,
+    use_cache: Optional[bool] = None,
+    conversation_id: Optional[str] = None,
+    image_id: Optional[str] = None,
+    session_token: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Generate a factual, grounded RAG response using ChromaDB chunks and Groq LLM.
+    """Generate a factual, grounded response using Multimodal Vision or Two-stage Text RAG.
 
-    Args:
-        question: The user's budget query.
-        financial_year: Optional financial year filter (e.g. '2026-27').
-        top_k: Number of most relevant chunk passages to retrieve.
-
-    Returns:
-        Dict conforming to ChatResponse schema with question, answer, sources, mode, etc.
+    Pipeline routing:
+      If an image context exists for conversation_id/image_id:
+        Routes to Multimodal Vision Pipeline (Qwen2.5-VL with persistent dialogue memory).
+      Otherwise:
+        Routes to standard Text RAG (ChromaDB -> Cross-Encoder -> Groq LLM).
     """
+    t_total_start = time.perf_counter()
+
     clean_question = question.strip() if question else ""
     if not clean_question:
         raise ValueError("Question cannot be empty or contain only whitespace.")
@@ -99,18 +111,197 @@ def generate_rag_chat_response(
     # 2. Sanitize financial-year filter
     clean_fy = sanitize_filter_value(financial_year)
 
-    # 3. Retrieve relevant chunks from persistent ChromaDB collection
+    # 3. Check for active multi-turn image session
+    image_context = None
+    session_turns = []
+    if conversation_id:
+        try:
+            from vision.session_store import ImageSessionManager
+            mgr = ImageSessionManager.get_instance()
+            image_context = mgr.get_image_context(
+                conversation_id=conversation_id,
+                image_id=image_id,
+                session_token=session_token,
+            )
+            if image_context:
+                raw_session = mgr.store.get(conversation_id)
+                session_turns = raw_session.get("turns", []) if raw_session else []
+        except PermissionError:
+            raise
+        except Exception as e:
+            logger.warning(f"Error checking image session context: {e}")
+
+    # 4. Determine reranking mode
+    reranking_on = RerankingConfig.RERANKING_ENABLED if use_reranking is None else bool(use_reranking)
+
+    # 5. Check Response Cache (Stage 0)
+    cache_on = CacheConfig.CACHE_ENABLED if use_cache is None else bool(use_cache)
+    cache_key: Optional[str] = None
+
+    if cache_on:
+        cache_key = generate_cache_key(
+            question=clean_question,
+            financial_year=clean_fy,
+            top_k=top_k,
+            use_reranking=reranking_on,
+            reranking_model=RerankingConfig.CROSS_ENCODER_MODEL if reranking_on else None,
+            reranking_final_k=RerankingConfig.get_final_k() if reranking_on else None,
+            model_name=model_name,
+            conversation_history=session_turns if image_context else None,
+            image_id=image_context.get("image_id") if image_context else None,
+            image_hash=image_context.get("sha256") if image_context else None,
+        )
+        cache = get_cache_instance()
+        cached_resp = cache.get_response(cache_key)
+        if cached_resp is not None:
+            elapsed = round(time.perf_counter() - t_total_start, 4)
+            res = dict(cached_resp)
+            res["cached"] = True
+            res["cache_hit"] = True
+            res["response_time_seconds"] = elapsed
+            if conversation_id:
+                res["conversation_id"] = conversation_id
+            if session_token:
+                res["session_token"] = session_token
+            return res
+
+    # ---------------------------------------------------------------------
+    # PATH A: Multimodal Vision Execution (if image context exists)
+    # ---------------------------------------------------------------------
+    if image_context:
+        from vision.vision_service import VisionService
+        from vision.config import VisionConfig
+        from vision.session_store import ImageSessionManager
+
+        # Optionally retrieve budget document context if query references official documents
+        rag_chunks = []
+        if clean_fy or any(kw in clean_question.lower() for kw in ["budget", "official", "speech", "fy", "allocation", "target"]):
+            try:
+                vs = VectorService.get_instance()
+                search_res = vs.similarity_search(question=clean_question, top_k=3, financial_year=clean_fy)
+                rag_chunks = search_res.get("results", [])
+            except Exception:
+                rag_chunks = []
+
+        vision_service = VisionService.get_instance()
+        answer = vision_service.answer_multiturn_query(
+            question=clean_question,
+            image_context=image_context,
+            dialogue_turns=session_turns,
+            rag_sources=rag_chunks,
+        )
+
+        # Record this turn in the session store
+        session_mgr = ImageSessionManager.get_instance()
+        session_mgr.record_turn(
+            conversation_id=conversation_id,
+            image_id=image_context.get("image_id"),
+            question=clean_question,
+            answer=answer,
+            session_token=session_token,
+        )
+
+        # Format source metadata cards if any budget excerpts were referenced
+        source_items = []
+        for c in rag_chunks:
+            source_items.append({
+                "doc": c.get("title") or c.get("document_id") or "Union Budget Document",
+                "year": c.get("financial_year"),
+                "page": f"Page {c.get('page_number')}" if c.get("page_number") is not None else "Document chunk",
+                "page_number": c.get("page_number"),
+                "excerpt": c.get("text", "")[:280] + ("…" if len(c.get("text", "")) > 280 else ""),
+                "text": c.get("text", ""),
+                "chunk_id": c.get("chunk_id"),
+                "document_id": c.get("document_id"),
+                "similarity_score": c.get("similarity_score"),
+            })
+
+        elapsed = round(time.perf_counter() - t_total_start, 4)
+        response_payload = {
+            "question": clean_question,
+            "answer": answer,
+            "sources": source_items,
+            "mode": "vision",
+            "financial_year": clean_fy,
+            "model": VisionConfig.GROQ_VISION_MODEL,
+            "cached": False,
+            "cache_hit": False,
+            "response_time_seconds": elapsed,
+            "conversation_id": conversation_id,
+            "image_id": image_context.get("image_id"),
+            "has_image_context": True,
+            "session_token": session_token,
+        }
+
+        if cache_on and cache_key:
+            cache = get_cache_instance()
+            cache.set_response(cache_key, response_payload)
+
+        return response_payload
+
+    # ---------------------------------------------------------------------
+    # PATH B: Standard Text RAG Execution
+    # ---------------------------------------------------------------------
+
+    # 4. Stage 1 — Retrieve candidates from ChromaDB
+    #    When reranking is enabled, fetch INITIAL_RETRIEVAL_K candidates (default 20).
+    #    When disabled, honour top_k as before.
+    t_retrieval_start = time.perf_counter()
+
+    stage1_k = RerankingConfig.get_initial_k() if reranking_on else max(1, min(top_k, 20))
+
     vector_service = VectorService.get_instance()
     search_res = vector_service.similarity_search(
         question=clean_question,
-        top_k=max(1, min(top_k, 20)),
+        top_k=stage1_k,
         financial_year=clean_fy,
     )
-    chunks = search_res.get("results", [])
+    raw_chunks = search_res.get("results", [])
 
-    # 4. Handle cases where no relevant context is found
+    retrieval_time = round(time.perf_counter() - t_retrieval_start, 4)
+
+    reranking_metrics: Dict[str, Any] = {
+        "reranking_enabled": reranking_on,
+        "initial_retrieval_k": stage1_k,
+        "chunks_retrieved": len(raw_chunks),
+        "retrieval_time_seconds": retrieval_time,
+        "reranking_time_seconds": 0.0,
+        "total_time_seconds": retrieval_time,
+        "chunks_selected": 0,
+        "model_name": RerankingConfig.CROSS_ENCODER_MODEL,
+        "model_ready": False,
+        "top_scores": [],
+        "error": None,
+    }
+
+    # 5. Stage 2 — Cross-Encoder reranking (when enabled and chunks are available)
+    if reranking_on and raw_chunks:
+        reranker = get_reranker_instance()
+        chunks, rr_metrics = reranker.rerank(
+            question=clean_question,
+            chunks=raw_chunks,
+            top_k=RerankingConfig.get_final_k(),
+        )
+        reranking_metrics.update({
+            "reranking_time_seconds": rr_metrics.get("reranking_time_seconds", 0.0),
+            "total_time_seconds": round(
+                retrieval_time + rr_metrics.get("reranking_time_seconds", 0.0), 4
+            ),
+            "chunks_selected": rr_metrics.get("chunks_out", len(chunks)),
+            "model_ready": rr_metrics.get("model_ready", False),
+            "top_scores": rr_metrics.get("top_scores", []),
+            "error": rr_metrics.get("error"),
+        })
+    else:
+        # No reranking — use raw retrieval order, truncated to top_k
+        chunks = raw_chunks[:max(1, min(top_k, len(raw_chunks)))]
+        reranking_metrics["chunks_selected"] = len(chunks)
+        reranking_metrics["total_time_seconds"] = retrieval_time
+
+    # 6. Handle cases where no relevant context is found
     if not chunks:
         fy_detail = f" for financial year {clean_fy}" if clean_fy else ""
+        elapsed = round(time.perf_counter() - t_total_start, 4)
         return {
             "question": clean_question,
             "answer": (
@@ -122,9 +313,13 @@ def generate_rag_chat_response(
             "mode": "rag",
             "financial_year": clean_fy,
             "model": model_name,
+            "reranking_metrics": reranking_metrics,
+            "cached": False,
+            "cache_hit": False,
+            "response_time_seconds": elapsed,
         }
 
-    # 5. Build structured document context
+    # 7. Build structured document context
     context_blocks: List[str] = []
     for idx, chunk in enumerate(chunks, 1):
         title = chunk.get("title") or chunk.get("document_id") or "Budget Document"
@@ -208,7 +403,8 @@ def generate_rag_chat_response(
         logger.error(f"Unexpected error calling Groq: {e}")
         raise RuntimeError(f"Failed to generate answer with Groq: {str(e)}") from e
 
-    # 7. Format source metadata cards conforming to SourceItem schema
+    # 8. Format source metadata cards conforming to SourceItem schema
+    #    Preserve ALL original metadata including cross_encoder_score.
     source_items: List[Dict[str, Any]] = []
     for c in chunks:
         doc_title = c.get("title") or c.get("document_id") or "Union Budget Document"
@@ -228,20 +424,37 @@ def generate_rag_chat_response(
             "page": page_str,
             "page_number": page_val,
             "excerpt": excerpt_snippet,
+            "text": raw_text,
             "chunk_id": c.get("chunk_id"),
             "document_id": c.get("document_id"),
             "doc_type": c.get("doc_type"),
             "similarity_score": c.get("similarity_score"),
+            "cross_encoder_score": c.get("cross_encoder_score"),
         })
 
-    return {
+    elapsed = round(time.perf_counter() - t_total_start, 4)
+    response_payload = {
         "question": clean_question,
         "answer": answer,
         "sources": source_items,
         "mode": "rag",
         "financial_year": clean_fy,
         "model": model_name,
+        "reranking_metrics": reranking_metrics,
+        "cached": False,
+        "cache_hit": False,
+        "response_time_seconds": elapsed,
+        "conversation_id": conversation_id,
+        "session_token": session_token,
+        "has_image_context": False,
     }
+
+    # 9. Save to response cache if caching is active
+    if cache_on and cache_key:
+        cache = get_cache_instance()
+        cache.set_response(cache_key, response_payload)
+
+    return response_payload
 
 
 # =========================================================================

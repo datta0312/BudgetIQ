@@ -1,0 +1,548 @@
+[
+  {
+    "id": "eval-001",
+    "question": "Which article of the Constitution mandates the presentation of the Annual Financial Statement (Union Budget)?",
+    "reference_answer": "Under Article 112 of the Constitution of India, the Annual Financial Statement (commonly known as the Union Budget) must be laid before both Houses of Parliament for each financial year, stating the estimated receipts and expenditure of the Government of India.",
+    "reference_contexts": [
+      "The documents shown at Serial Nos. A, B, and C are mandated by Articles 112, 113(2) and 110(a) of the Constitution respectively. 2.1 A brief description of the Budget documents is given below: A. Annual Financial Statement (AFS) Article 112 of the Constitution mandates that for every financial year, the President shall cause to be laid before both the Houses of Parliament, the 'Annual Financial Statement'."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Key to Budget Documents 2026-27",
+    "document_id": "key-2026-27",
+    "page_numbers": [
+      2
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-002",
+    "question": "From which article of the Constitution does the Consolidated Fund of India draw its existence?",
+    "reference_answer": "The Consolidated Fund of India (CFI) draws its existence from Article 266 of the Constitution. All revenues received by the Government, loans raised, and recoveries of loans form the Consolidated Fund.",
+    "reference_contexts": [
+      "The Consolidated Fund of India (CFI) draws its existence from Article 266 of the Constitution. All revenues received by the Government, loans raised and recoveries of loans form the Consolidated Fund. All expenditure of the Government is incurred from the Consolidated Fund of India and no amount can be withdrawn from the Fund without authorization from the Parliament."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Key to Budget Documents 2026-27",
+    "document_id": "key-2026-27",
+    "page_numbers": [
+      3
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-003",
+    "question": "What is the purpose of the Contingency Fund of India and under whose disposal is it kept?",
+    "reference_answer": "The Contingency Fund of India is an imprest placed at the disposal of the President of India to facilitate meeting urgent unforeseen expenditure by the Government, pending authorization from Parliament under Article 267 of the Constitution.",
+    "reference_contexts": [
+      "The Contingency Fund of India is an imprest placed at the disposal of the President of India to facilitate meeting of urgent unforeseen expenditure by the Government, pending authorization from the Parliament. Parliamentary approval for such unforeseen expenditure is obtained, ex-post-facto, and an equivalent amount is drawn from the Consolidated Fund to recoup the Contingency Fund."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Key to Budget Documents 2026-27",
+    "document_id": "key-2026-27",
+    "page_numbers": [
+      3
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-004",
+    "question": "Under which constitutional article is the Finance Bill defined as a Money Bill?",
+    "reference_answer": "The Finance Bill is introduced in Lok Sabha at the time of presentation of the Annual Financial Statement to give effect to the Government's financial proposals, and is a Money Bill as defined under Article 110 of the Constitution.",
+    "reference_contexts": [
+      "Finance Bill: At the time of presentation of the Annual Financial Statement before the Parliament, a Finance Bill is also presented in fulfillment of the requirement of Article 110 (1)(a) of the Constitution, detailing the imposition, abolition, remission, alteration or regulation of taxes proposed in the Budget. The Finance Bill is a Money Bill as defined under the Article 110 of the Constitution."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Key to Budget Documents 2026-27",
+    "document_id": "key-2026-27",
+    "page_numbers": [
+      5
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-005",
+    "question": "Which three parts comprise the Government Accounts according to the Key to Budget Documents?",
+    "reference_answer": "Government Accounts are kept in three parts: (i) The Consolidated Fund of India, (ii) The Contingency Fund of India, and (iii) The Public Account of India.",
+    "reference_contexts": [
+      "shown under three parts in which Government Accounts are kept viz., (i) The Consolidated Fund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Key to Budget Documents 2026-27",
+    "document_id": "key-2026-27",
+    "page_numbers": [
+      3
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-006",
+    "question": "What are the two fiscal policy statements mandated under the FRBM Act, 2003 presented with the Budget?",
+    "reference_answer": "Under the FRBM Act 2003, the Government presents the Macro-Economic Framework Statement and the Medium-Term Fiscal Policy cum Fiscal Policy Strategy Statement.",
+    "reference_contexts": [
+      "Fiscal Policy Statements mandated under FRBM Act, 2003: i. Macro-Economic Framework Statement: The Macro-Economic Framework Statement assesses the prospects of the economy... ii. Medium-Term Fiscal Policy cum Fiscal Policy Strategy Statement: The Medium-Term Fiscal Policy Statement sets out three-year rolling targets for five specific fiscal indicators."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Key to Budget Documents 2026-27",
+    "document_id": "key-2026-27",
+    "page_numbers": [
+      5,
+      6
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-007",
+    "question": "Who presented the Union Budget for financial year 2017-18 and on what date?",
+    "reference_answer": "The Union Budget for financial year 2017-18 was presented by Arun Jaitley, Minister of Finance, on February 1, 2017.",
+    "reference_contexts": [
+      "Budget 2017-2018 Speech of Arun Jaitley Minister of Finance February 1, 2017 Madam Speaker, On this auspicious day of Vasant Panchami, I rise to present the Budget for 2017-18."
+    ],
+    "financial_year": "2017-18",
+    "document_title": "Union Budget Speech 2017-18",
+    "document_id": "bs-2017-18",
+    "page_numbers": [
+      3
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-008",
+    "question": "Who presented the Union Budget for financial year 2024-25 and on what date was it delivered?",
+    "reference_answer": "The Union Budget for 2024-25 was presented by Nirmala Sitharaman, Minister of Finance, on July 23, 2024.",
+    "reference_contexts": [
+      "Budget 2024-2025 Speech of Nirmala Sitharaman Minister of Finance July 23, 2024 Hon’ble Speaker, I present the Budget for 2024-25."
+    ],
+    "financial_year": "2024-25",
+    "document_title": "Union Budget Speech 2024-25",
+    "document_id": "bs-2024-25",
+    "page_numbers": [
+      5
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-009",
+    "question": "What is the Biopharma SHAKTI initiative announced in Budget Speech 2026-27?",
+    "reference_answer": "Biopharma SHAKTI stands for Strategy for Healthcare Advancement through Knowledge, Technology and Innovation, announced to scale up manufacturing in strategic and frontier sectors.",
+    "reference_contexts": [
+      "Scaling up manufacturing in 7 strategic and frontier sectors: 16. Biopharma SHAKTI (Strategy for Healthcare Advancement through Knowledge, Technology and Innovation)"
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Union Budget Speech 2026-27",
+    "document_id": "bs-2026-27",
+    "page_numbers": [
+      8
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-010",
+    "question": "What liquidity support figure has been facilitated for MSMEs through TReDS as mentioned in Budget Speech 2026-27?",
+    "reference_answer": "As stated in Budget Speech 2026-27, more than ₹7 lakh crore has been made available to MSMEs with TReDS.",
+    "reference_contexts": [
+      "Liquidity Support 30. With TReDS, more than ₹7 lakh crore has been made available to MSMEs. To leverage its full potential, I propose 4 measures"
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Union Budget Speech 2026-27",
+    "document_id": "bs-2026-27",
+    "page_numbers": [
+      11
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-011",
+    "question": "What was the estimated expenditure borne by the Central Government for PM Garib Kalyan Anna Yojana (PMGKAY) in Budget 2023-24?",
+    "reference_answer": "The entire expenditure of about ₹2 lakh crore under PM Garib Kalyan Anna Yojana (PMGKAY) was borne by the Central Government to supply free food grains to Antyodaya and priority households.",
+    "reference_contexts": [
+      "under PM Garib Kalyan Anna Yojana (PMGKAY). The entire expenditure of about ` 2 lakh crore will be borne by the Central Government."
+    ],
+    "financial_year": "2023-24",
+    "document_title": "Union Budget Speech 2023-24",
+    "document_id": "bs-2023-24",
+    "page_numbers": [
+      6
+    ],
+    "question_type": "expenditure",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-012",
+    "question": "What was the total cost announced for road connectivity projects in Bihar including the Buxar bridge in Budget 2024-25?",
+    "reference_answer": "In Budget 2024-25, road connectivity projects including Bodhgaya, Rajgir, Vaishali and Darbhanga spurs and an additional 2-lane bridge over river Ganga at Buxar were supported at a total cost of ₹26,000 crore.",
+    "reference_contexts": [
+      "(3) Bodhgaya, Rajgir, Vaishali and Darbhanga spurs, and (4) additional 2-lane bridge over river Ganga at Buxar at a total cost of ` 26,000 crore."
+    ],
+    "financial_year": "2024-25",
+    "document_title": "Union Budget Speech 2024-25",
+    "document_id": "bs-2024-25",
+    "page_numbers": [
+      11
+    ],
+    "question_type": "expenditure",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-013",
+    "question": "What was the Budget Estimate for PM-KISAN in the Budget at a Glance 2022-23?",
+    "reference_answer": "According to the Budget at a Glance 2022-23, the Budget Estimate for Pradhan Mantri Kisan Samman Nidhi (PM-Kisan) for 2022-23 was ₹68,000 crore (revised estimate for 2021-22 was ₹67,500 crore).",
+    "reference_contexts": [
+      "Pradhan Mantri Kisan Samman Nidhi (PM-Kisan) Actuals 2020-21: 60990, Budget 2021-22: 65000, Revised 2021-22: 67500, Budget 2022-23: 68000 (In ` crore)."
+    ],
+    "financial_year": "2022-23",
+    "document_title": "Budget at a Glance 2022-23",
+    "document_id": "bag-2022-23",
+    "page_numbers": [
+      19
+    ],
+    "question_type": "expenditure",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-014",
+    "question": "What was the Budget Estimate for Interest Payments in Budget at a Glance 2022-23?",
+    "reference_answer": "In Budget at a Glance 2022-23, interest payments under Revenue Expenditure were estimated at ₹9,40,651 crore for Budget Estimates 2022-23 (compared to ₹8,13,791 crore in Revised Estimates 2021-22).",
+    "reference_contexts": [
+      "Interest Payments 679869 (Actuals 2020-21) 809701 (Budget 2021-22) 813791 (Revised 2021-22) 940651 (Budget 2022-23) in crore rupees."
+    ],
+    "financial_year": "2022-23",
+    "document_title": "Budget at a Glance 2022-23",
+    "document_id": "bag-2022-23",
+    "page_numbers": [
+      5,
+      12
+    ],
+    "question_type": "expenditure",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-015",
+    "question": "What was the total expenditure in Budget Estimates 2022-23 as shown in Budget at a Glance 2022-23?",
+    "reference_answer": "The Total Expenditure for Budget Estimates 2022-23 was ₹39,44,909 crore, comprising ₹31,94,663 crore on Revenue Account and ₹7,50,246 crore on Capital Account.",
+    "reference_contexts": [
+      "Expenditure (10+13) 3509836 3483236 3770000 3944909 10.On Revenue Account 3083519 2929000 3167289 3194663 of which Interest Payments 940651"
+    ],
+    "financial_year": "2022-23",
+    "document_title": "Budget at a Glance 2022-23",
+    "document_id": "bag-2022-23",
+    "page_numbers": [
+      5
+    ],
+    "question_type": "expenditure",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-016",
+    "question": "What was the total number of income-tax returns filed for assessment year 2024-25 up to the stated date in Receipt Budget 2026-27?",
+    "reference_answer": "As recorded in Receipt Budget 2026-27, a total of 8,67,67,752 income-tax returns were filed for assessment year 2024-25.",
+    "reference_contexts": [
+      "A total of 8,67,67,752 income-tax returns were filed for assessment year 2024-25 up to the relevant period."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Receipt Budget 2026-27",
+    "document_id": "rec-2026-27",
+    "page_numbers": [
+      36
+    ],
+    "question_type": "expenditure",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-017",
+    "question": "What is the proposal regarding Motor Accident Claims Tribunal compensation in Budget Speech 2026-27?",
+    "reference_answer": "In Budget Speech 2026-27, compensation awarded by the Motor Accident Claims Tribunal to a natural person was proposed to be exempt from Income Tax, and any TDS on this account was proposed to be done away with.",
+    "reference_contexts": [
+      "Motor Accident Claims Tribunal to a natural person will be exempt from Income Tax, and any TDS on this account will be done away with."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Union Budget Speech 2026-27",
+    "document_id": "bs-2026-27",
+    "page_numbers": [
+      24
+    ],
+    "question_type": "expenditure",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-018",
+    "question": "What is the proposed extension of export time limit for leather or textile garment exporters in Budget Speech 2026-27?",
+    "reference_answer": "In Budget Speech 2026-27, the time period for export of final products was proposed to be extended from the existing 6 months to 1 year for exporters of leather or textile garments.",
+    "reference_contexts": [
+      "I propose to extend the time period for export of final product from the existing 6 months to 1 year, for exporters of leather or textile garments."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Union Budget Speech 2026-27",
+    "document_id": "bs-2026-27",
+    "page_numbers": [
+      31
+    ],
+    "question_type": "expenditure",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-019",
+    "question": "How does the Key to Budget Documents distinguish between the Revenue Budget and the Capital Budget?",
+    "reference_answer": "Revenue Budget consists of the revenue receipts of Government (tax and non-tax revenues) and revenue expenditure that does not create physical or financial assets. Capital Budget consists of capital receipts (loans, market borrowings, disinvestments) and capital expenditure used for asset creation, loans to states, and infrastructure.",
+    "reference_contexts": [
+      "Revenue Budget consists of the revenue receipts of the Government (Tax revenues and Non-Tax revenues) and the revenue expenditure. Broadly, the expenditure which does not result in creation of assets or reduction of liabilities is treated as revenue expenditure.",
+      "Capital Budget consists of Capital Receipts and Capital Payments. Capital receipts are loans raised by Government, recoveries of loans, disinvestment... Capital payments consist of capital expenditure on acquisition of assets like land, buildings, machinery, equipment, as also investments in shares."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Key to Budget Documents 2026-27",
+    "document_id": "key-2026-27",
+    "page_numbers": [
+      4
+    ],
+    "question_type": "comparison",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-020",
+    "question": "What is the difference between 'voted' and 'charged' expenditure in Demands for Grants?",
+    "reference_answer": "Charged expenditure (such as President's emoluments, Supreme Court Judges' salaries, and debt service) is charged directly on the Consolidated Fund of India and is not submitted to the vote of Parliament, whereas voted expenditure requires approval and voting by the Lok Sabha.",
+    "reference_contexts": [
+      "estimates of expenditure included in the Annual Financial Statement are shown separately as expenditure 'charged' upon the Consolidated Fund of India and expenditure 'voted' by the Lok Sabha. The former is not submitted to the vote of Parliament but can be discussed, while the latter is submitted in the form of Demands for Grants."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Key to Budget Documents 2026-27",
+    "document_id": "key-2026-27",
+    "page_numbers": [
+      4,
+      5
+    ],
+    "question_type": "comparison",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-021",
+    "question": "How does Public Account money differ from Consolidated Fund money according to Budget documents?",
+    "reference_answer": "Public Account funds do not belong to the Government and have to be paid back at some point to the persons or authorities who deposited them (e.g. provident funds, postal savings), whereas Consolidated Fund funds belong to the Government and all expenditures from it require Parliamentary authorization.",
+    "reference_contexts": [
+      "Public Account funds do not belong to the Government and have to be paid back at some time or the other to the persons and authorities who deposited them. Parliamentary authorization for payments from the Public Account is, therefore, not required.",
+      "All revenues received by the Government, loans raised and recoveries of loans form the Consolidated Fund. No amount can be withdrawn from the Fund without authorization from the Parliament."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Key to Budget Documents 2026-27",
+    "document_id": "key-2026-27",
+    "page_numbers": [
+      3
+    ],
+    "question_type": "comparison",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-022",
+    "question": "What are the four priorities of Budget 2024-25 highlighted in the speech of Nirmala Sitharaman?",
+    "reference_answer": "The four target groups/priorities particularly focused on in Budget 2024-25 are employment, skilling, MSMEs, and the middle class, alongside focus on the poor, women, youth and farmers (Garib, Mahilayen, Yuva, and Annadata).",
+    "reference_contexts": [
+      "Turning attention to the full year and beyond, in this budget, we particularly focus on employment, skilling, MSMEs, and the middle class."
+    ],
+    "financial_year": "2024-25",
+    "document_title": "Union Budget Speech 2024-25",
+    "document_id": "bs-2024-25",
+    "page_numbers": [
+      6
+    ],
+    "question_type": "comparison",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-023",
+    "question": "Compare the Budget Estimate of Interest Payments between 2021-22 and 2022-23 in Budget at a Glance 2022-23.",
+    "reference_answer": "In Budget at a Glance 2022-23, Interest Payments increased from ₹8,09,701 crore in Budget Estimates 2021-22 (Revised Estimates ₹8,13,791 crore) to ₹9,40,651 crore in Budget Estimates 2022-23.",
+    "reference_contexts": [
+      "Interest Payments 679869 (Actuals 2020-21) 809701 (Budget 2021-22) 813791 (Revised 2021-22) 940651 (Budget 2022-23)"
+    ],
+    "financial_year": "2022-23",
+    "document_title": "Budget at a Glance 2022-23",
+    "document_id": "bag-2022-23",
+    "page_numbers": [
+      5
+    ],
+    "question_type": "comparison",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-024",
+    "question": "How does the Budget document differentiate between Revenue Deficit and Fiscal Deficit in general terms?",
+    "reference_answer": "Revenue Deficit refers to the excess of revenue expenditure over revenue receipts, while Fiscal Deficit is the total non-debt financing gap (the excess of total expenditure over total non-debt receipts, representing the total borrowing requirement).",
+    "reference_contexts": [
+      "Revenue Deficit (10-1) Effective Revenue Deficit (15-12) Fiscal Deficit [9-(1+5+6)] Primary Deficit (17-11). Deficit Statistics in crore rupees."
+    ],
+    "financial_year": "2022-23",
+    "document_title": "Budget at a Glance 2022-23",
+    "document_id": "bag-2022-23",
+    "page_numbers": [
+      5,
+      8
+    ],
+    "question_type": "comparison",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-025",
+    "question": "What is the Seaplane VGF Scheme announced in Budget Speech 2026-27?",
+    "reference_answer": "In Budget Speech 2026-27, a Seaplane VGF (Viability Gap Funding) Scheme was introduced to provide operational and infrastructure support for seaplanes across the country.",
+    "reference_contexts": [
+      "seaplanes. A Seaplane VGF Scheme will be also be introduced to provide support for operations. Carbon Capture Utilization and Storage (CCUS)"
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Union Budget Speech 2026-27",
+    "document_id": "bs-2026-27",
+    "page_numbers": [
+      12
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-026",
+    "question": "What initiative was proposed for upgrading the National Council for Hotel Management and Catering Technology in Budget Speech 2026-27?",
+    "reference_answer": "The Finance Minister proposed to set up a National Institute of Hospitality by upgrading the existing National Council for Hotel Management and Catering Technology.",
+    "reference_contexts": [
+      "I propose to set up a National Institute of Hospitality by upgrading the existing National Council for Hotel Management and Catering Technology. It will function as a premier institution for education and research in hospitality."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Union Budget Speech 2026-27",
+    "document_id": "bs-2026-27",
+    "page_numbers": [
+      17
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-027",
+    "question": "What support for women enterprises was announced concerning the Lakhpati Didi Programme in Budget Speech 2026-27?",
+    "reference_answer": "Building on the Lakhpati Didi Programme, the Budget proposed helping women transition from credit-led livelihoods to becoming owners of enterprises through Self-Help Groups.",
+    "reference_contexts": [
+      "the Lakhpati Didi Programme, I propose to help women take the next step from credit-led livelihoods to being owners of enterprises. Self-Help Groups will be assisted."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Union Budget Speech 2026-27",
+    "document_id": "bs-2026-27",
+    "page_numbers": [
+      20
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-028",
+    "question": "What platform rollout within 2 years was announced for all customs processes in Budget Speech 2026-27?",
+    "reference_answer": "A Customs Integrated System (CIS) was announced to be rolled out in 2 years as a single, integrated and scalable platform for all customs processes.",
+    "reference_contexts": [
+      "Customs Integrated System (CIS) will be rolled out in 2 years as a single, integrated and scalable platform for all the customs processes."
+    ],
+    "financial_year": "2026-27",
+    "document_title": "Union Budget Speech 2026-27",
+    "document_id": "bs-2026-27",
+    "page_numbers": [
+      34
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-029",
+    "question": "What approach was adopted in Budget 2023-24 to enhance the productivity of extra-long staple cotton?",
+    "reference_answer": "To enhance the productivity of extra-long staple cotton, Budget 2023-24 adopted a cluster-based and value chain approach through Public Private Partnerships (PPP).",
+    "reference_contexts": [
+      "To enhance the productivity of extra-long staple cotton, we will adopt a cluster-based and value chain approach through Public Private Partnerships (PPP)."
+    ],
+    "financial_year": "2023-24",
+    "document_title": "Union Budget Speech 2023-24",
+    "document_id": "bs-2023-24",
+    "page_numbers": [
+      10
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-030",
+    "question": "What initiative for working women was proposed in Budget 2024-25 in collaboration with industry?",
+    "reference_answer": "In Budget 2024-25, the Government proposed setting up working women hostels in collaboration with industry, and establishing creches to facilitate higher participation of women in the workforce.",
+    "reference_contexts": [
+      "participation of women in the workforce through setting up of working women hostels in collaboration with industry, and establishing creches."
+    ],
+    "financial_year": "2024-25",
+    "document_title": "Union Budget Speech 2024-25",
+    "document_id": "bs-2024-25",
+    "page_numbers": [
+      9
+    ],
+    "question_type": "factual",
+    "is_sufficient": true
+  },
+  {
+    "id": "eval-031",
+    "question": "What was the total capital expenditure allocation for the Ministry of Railways in the 1991-92 Union Budget?",
+    "reference_answer": "The available official Union Budget documents do not contain enough information to answer this question. The ingested document collection only covers financial years from 2017-18 to 2026-27, so FY 1991-92 data is not available.",
+    "reference_contexts": [],
+    "financial_year": "1991-92",
+    "document_title": "Out of Scope / Unavailable Financial Year",
+    "document_id": "none",
+    "page_numbers": [],
+    "question_type": "insufficient_information",
+    "is_sufficient": false
+  },
+  {
+    "id": "eval-032",
+    "question": "What was the municipal property tax collection for the Greater Mumbai Municipal Corporation in 2026-27?",
+    "reference_answer": "The available official Union Budget documents do not contain information regarding municipal corporation tax collections. The documents cover Central Government receipts and expenditures and do not include civic municipal body revenues.",
+    "reference_contexts": [],
+    "financial_year": "2026-27",
+    "document_title": "Out of Scope / State or Municipal Data",
+    "document_id": "none",
+    "page_numbers": [],
+    "question_type": "insufficient_information",
+    "is_sufficient": false
+  },
+  {
+    "id": "eval-033",
+    "question": "What was the fourth-quarter net profit of Apple Inc. according to the Union Budget 2024-25?",
+    "reference_answer": "The available official Union Budget documents do not contain private corporate financial performance or quarterly earnings of foreign companies such as Apple Inc.",
+    "reference_contexts": [],
+    "financial_year": "2024-25",
+    "document_title": "Out of Scope / Corporate Earnings",
+    "document_id": "none",
+    "page_numbers": [],
+    "question_type": "insufficient_information",
+    "is_sufficient": false
+  },
+  {
+    "id": "eval-034",
+    "question": "How much fund was allocated for interplanetary human space travel to Alpha Centauri in Budget 2026-27?",
+    "reference_answer": "The available official Union Budget documents do not contain any information or allocation for human space travel to Alpha Centauri.",
+    "reference_contexts": [],
+    "financial_year": "2026-27",
+    "document_title": "Out of Scope / Fictitious Scheme",
+    "document_id": "none",
+    "page_numbers": [],
+    "question_type": "insufficient_information",
+    "is_sufficient": false
+  },
+  {
+    "id": "eval-035",
+    "question": "What were the defense procurement details for financial year 1985-86 in the Union Budget Speech?",
+    "reference_answer": "The available official Union Budget documents do not contain information for financial year 1985-86, as the system collection covers financial years 2017-18 through 2026-27.",
+    "reference_contexts": [],
+    "financial_year": "1985-86",
+    "document_title": "Out of Scope / Historical Year",
+    "document_id": "none",
+    "page_numbers": [],
+    "question_type": "insufficient_information",
+    "is_sufficient": false
+  }
+]

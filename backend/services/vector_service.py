@@ -74,12 +74,30 @@ class VectorService:
         """
         if self._embedding_function is None:
             try:
+                import os
                 from chromadb.utils import embedding_functions
 
-                logger.info(f"Loading embedding function with model '{self.model_name}'...")
-                self._embedding_function = embedding_functions.SentenceTransformerEmbeddingFunction(
-                    model_name=self.model_name
-                )
+                backend_dir = Path(__file__).resolve().parent.parent
+                local_model_path = backend_dir / "models" / self.model_name
+
+                if (local_model_path / "config.json").exists():
+                    logger.info(f"Loading SentenceTransformer embedding function from local directory: {local_model_path}")
+                    self._embedding_function = embedding_functions.SentenceTransformerEmbeddingFunction(
+                        model_name=str(local_model_path)
+                    )
+                else:
+                    logger.info(f"Local embedding model not found at {local_model_path}. Retrieving from online Hugging Face Hub...")
+                    from sentence_transformers import SentenceTransformer
+                    st_model = SentenceTransformer(self.model_name)
+                    try:
+                        local_model_path.mkdir(parents=True, exist_ok=True)
+                        st_model.save(str(local_model_path))
+                        logger.info(f"Embedding model retrieved from online and saved locally to {local_model_path}")
+                    except Exception as save_err:
+                        logger.warning(f"Could not persist embedding model locally: {save_err}")
+                    self._embedding_function = embedding_functions.SentenceTransformerEmbeddingFunction(
+                        model_name=str(local_model_path) if (local_model_path / "config.json").exists() else self.model_name
+                    )
                 logger.info("SentenceTransformer embedding function loaded successfully.")
             except ImportError as ie:
                 err_msg = (

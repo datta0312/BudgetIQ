@@ -8,9 +8,16 @@ Supports:
 - Batch text extraction using PyMuPDF
 """
 
+import os
+# Prevent Hugging Face Hub getaddrinfo retry delays when local cache is present
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
 from typing import Optional, List
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, status, Query
+import secrets
+import time
+from fastapi import FastAPI, HTTPException, status, Query, UploadFile, File, Form, Header
 from fastapi.middleware.cors import CORSMiddleware
 
 from schemas import (
@@ -36,6 +43,20 @@ from schemas import (
     VectorStatsResponse,
     VectorSearchRequest,
     VectorSearchResponse,
+    EvaluationRunRequest,
+    EvaluationSingleRequest,
+    RerankingStatusResponse,
+    CacheMetricsResponse,
+    CacheClearResponse,
+    ImageUploadResponse,
+)
+from vision import (
+    VisionConfig,
+    validate_image_bytes,
+    format_data_url,
+    save_image_to_disk,
+    ImageSessionManager,
+    VisionService,
 )
 from services.chat_service import generate_rag_chat_response, generate_mock_chat_response
 from services.vector_service import VectorService
@@ -78,7 +99,7 @@ app = FastAPI(
         "persistent semantic search using ChromaDB and Sentence Transformers, "
         "and RAG-based answer generation using Groq LLM."
     ),
-    version="0.5.0",
+    version="0.7.0",
 )
 
 import os
@@ -121,6 +142,7 @@ async def validate_persistent_storage():
     """Validate critical persistent directories and ChromaDB collection on application boot.
 
     Logs clear warnings if data is missing rather than silently creating empty databases.
+    Also pre-loads the Cross-Encoder reranking model so the first user query has no cold-start delay.
     """
     from pathlib import Path as _Path
 
@@ -156,6 +178,50 @@ async def validate_persistent_storage():
     except Exception as e:
         startup_logger.error(f"[ERROR] ChromaDB validation failed during startup: {e}")
 
+    # Pre-load Cross-Encoder model at startup (when reranking is enabled)
+    # This eliminates cold-start latency on the first user query.
+    try:
+        from reranking.config import RerankingConfig
+        from reranking.reranker import get_reranker_instance
+
+        if RerankingConfig.RERANKING_ENABLED:
+            startup_logger.info(
+                f"[INFO] Reranking enabled. Pre-loading Cross-Encoder model "
+                f"'{RerankingConfig.CROSS_ENCODER_MODEL}' at startup..."
+            )
+            reranker = get_reranker_instance()
+            # Trigger lazy load
+            loaded = reranker._ensure_model_loaded()
+            if loaded:
+                startup_logger.info(
+                    f"[OK] Cross-Encoder model '{RerankingConfig.CROSS_ENCODER_MODEL}' loaded successfully."
+                )
+            else:
+                startup_logger.warning(
+                    f"[WARN] Cross-Encoder model failed to load: {reranker.load_error}. "
+                    "Reranking will be bypassed; original ChromaDB order will be used."
+                )
+        else:
+            startup_logger.info("[INFO] Reranking is disabled (RERANKING_ENABLED=false). Skipping model load.")
+    except Exception as e:
+        startup_logger.error(f"[ERROR] Reranking module startup check failed: {e}")
+
+    # Validate Response Caching backend
+    try:
+        from caching.cache_service import get_cache_instance
+        from caching.config import CacheConfig
+
+        cache = get_cache_instance()
+        if CacheConfig.CACHE_ENABLED:
+            startup_logger.info(
+                f"[OK] Response cache enabled using backend '{cache.active_backend.backend_type}' "
+                f"(default TTL: {CacheConfig.get_ttl()}s)."
+            )
+        else:
+            startup_logger.info("[INFO] Response cache is disabled (CACHE_ENABLED=false).")
+    except Exception as e:
+        startup_logger.error(f"[ERROR] Response cache initialization check failed: {e}")
+
 
 # =========================================================================
 # Core Status & Chat Endpoints
@@ -183,6 +249,20 @@ async def get_root():
 )
 async def get_health():
     """Return comprehensive health status and vector store monitoring."""
+    cache_backend_name = "in-memory"
+    cache_status_str = "ready"
+    try:
+        from caching.cache_service import get_cache_instance
+        from caching.config import CacheConfig
+        if not CacheConfig.CACHE_ENABLED:
+            cache_status_str = "disabled"
+        else:
+            cache = get_cache_instance()
+            cache_backend_name = cache.active_backend.backend_type
+            cache_status_str = "ready" if cache.active_backend.is_healthy() else "degraded"
+    except Exception:
+        cache_status_str = "degraded"
+
     try:
         vs = VectorService.get_instance()
         stats = vs.get_stats()
@@ -190,6 +270,8 @@ async def get_health():
             "status": "healthy",
             "phase": 6,
             "vector_store_status": stats.get("status", "ready"),
+            "cache_status": cache_status_str,
+            "cache_backend": cache_backend_name,
             "total_records": stats.get("total_records", 0),
             "documents_indexed": stats.get("total_documents_indexed", 0),
             "storage_validated": True,
@@ -200,6 +282,8 @@ async def get_health():
             "status": "healthy",
             "phase": 6,
             "vector_store_status": "degraded",
+            "cache_status": cache_status_str,
+            "cache_backend": cache_backend_name,
             "total_records": 0,
             "documents_indexed": 0,
             "storage_validated": False,
@@ -210,19 +294,27 @@ async def get_health():
 @app.post(
     "/chat",
     response_model=ChatResponse,
-    summary="Process Budget Question (RAG with Groq LLM)",
+    summary="Process Budget Question (RAG with Groq LLM or Vision)",
     tags=["Chat"],
 )
 async def post_chat(payload: ChatRequest):
-    """Receive a budget question and generate a factually grounded answer using Groq and ChromaDB."""
+    """Receive a budget question and generate a factually grounded answer using Groq and ChromaDB or Multimodal Vision."""
     try:
         query_text = payload.get_query()
         response_data = generate_rag_chat_response(
             question=query_text,
             financial_year=payload.financial_year,
             top_k=payload.top_k or 5,
+            conversation_id=payload.conversation_id,
+            image_id=payload.image_id,
+            session_token=payload.session_token,
         )
         return response_data
+    except PermissionError as pe:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(pe),
+        )
     except ValueError as ve:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -238,6 +330,218 @@ async def post_chat(payload: ChatRequest):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An unexpected error occurred during chat processing. Please try again later.",
+        )
+
+
+@app.post(
+    "/chat/upload-image",
+    response_model=ImageUploadResponse,
+    summary="Upload Image for Multimodal Understanding",
+    tags=["Vision"],
+)
+async def post_upload_image(
+    file: UploadFile = File(..., description="Image file (PNG, JPG, JPEG up to 10MB)"),
+    conversation_id: Optional[str] = Form(None, description="Optional conversation session ID"),
+    session_token: Optional[str] = Form(None, description="Optional secret session token"),
+):
+    """Upload an image file, validate magic bytes, extract structured financial tables, and create session context."""
+    file_bytes = await file.read()
+    is_valid, error_msg, metadata = validate_image_bytes(
+        file_bytes=file_bytes,
+        filename=file.filename or "upload.png",
+        content_type=file.content_type,
+    )
+
+    if not is_valid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=error_msg,
+        )
+
+    # Resolve or create conversation session with token validation
+    session_mgr = ImageSessionManager.get_instance()
+    try:
+        session, verified_token = session_mgr.get_or_create_session(
+            conversation_id=conversation_id,
+            session_token=session_token,
+        )
+    except PermissionError as pe:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(pe),
+        )
+
+    c_id = session["conversation_id"]
+    image_id = f"img-{int(time.time())}-{secrets.token_hex(4)}"
+
+    # Generate data URL
+    data_url = format_data_url(file_bytes, metadata["mime_type"])
+
+    # Persist image to upload directory
+    target_path = save_image_to_disk(file_bytes, image_id, Path(metadata["filename"]).suffix)
+
+    # Perform deep structured vision extraction
+    vision_service = VisionService.get_instance()
+    try:
+        structured_desc = vision_service.extract_structured_analysis(data_url)
+    except Exception as e:
+        logger.error(f"Image vision analysis error: {e}")
+        structured_desc = "Image uploaded successfully. Detailed table analysis is ready for conversational queries."
+
+    # Register image in session
+    session_mgr.register_image(
+        conversation_id=c_id,
+        image_id=image_id,
+        filename=metadata["filename"],
+        mime_type=metadata["mime_type"],
+        file_size=metadata["size_bytes"],
+        sha256=metadata["sha256"],
+        data_url=data_url,
+        file_path=str(target_path),
+        structured_analysis=structured_desc,
+        session_token=verified_token,
+    )
+
+    preview_url = f"/chat/image/{image_id}?session_token={verified_token}"
+
+    return {
+        "image_id": image_id,
+        "conversation_id": c_id,
+        "session_token": verified_token,
+        "filename": metadata["filename"],
+        "mime_type": metadata["mime_type"],
+        "file_size_bytes": metadata["size_bytes"],
+        "width": metadata.get("width"),
+        "height": metadata.get("height"),
+        "structured_description": structured_desc,
+        "preview_url": preview_url,
+        "created_at": time.time(),
+    }
+
+
+@app.get(
+    "/chat/image/{image_id}",
+    summary="Retrieve Uploaded Image",
+    tags=["Vision"],
+)
+async def get_uploaded_image(
+    image_id: str,
+    session_token: Optional[str] = Query(None, description="Session ownership token"),
+    x_session_token: Optional[str] = Header(None, alias="X-Session-Token"),
+):
+    """Serve uploaded image securely, verifying session ownership."""
+    token = session_token or x_session_token
+    session_mgr = ImageSessionManager.get_instance()
+
+    # Enforce ownership check
+    if not session_mgr.verify_image_ownership(image_id, token):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: Invalid or missing session authorization token for this image.",
+        )
+
+    # Find file
+    upload_dir = VisionConfig.UPLOAD_DIR
+    target_path = None
+    for cand in upload_dir.glob(f"{image_id}.*"):
+        target_path = cand
+        break
+
+    if not target_path or not target_path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Image with ID '{image_id}' not found.",
+        )
+
+    ext = target_path.suffix.lower()
+    mime = "image/png" if ext == ".png" else "image/jpeg"
+
+    return FileResponse(
+        path=str(target_path),
+        media_type=mime,
+        filename=target_path.name,
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+# =========================================================================
+# Reranking Status Endpoint
+# =========================================================================
+
+
+@app.get(
+    "/reranking/status",
+    summary="Cross-Encoder Reranking Status",
+    tags=["Reranking"],
+)
+async def get_reranking_status():
+    """Return the current status of the cross-encoder reranking module.
+
+    Reports whether reranking is enabled, model load status, and configuration.
+    """
+    try:
+        from reranking.reranker import get_reranker_instance
+        from reranking.config import RerankingConfig
+
+        reranker = get_reranker_instance()
+        return reranker.get_status()
+    except Exception as e:
+        logger.error(f"Error fetching reranking status: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to retrieve reranking status: {str(e)}",
+        )
+
+
+# =========================================================================
+# Response Caching Endpoints (Phase 8)
+# =========================================================================
+
+
+@app.get(
+    "/cache/status",
+    response_model=CacheMetricsResponse,
+    summary="Response Cache Metrics & Status",
+    tags=["Response Caching"],
+)
+async def get_cache_status():
+    """Return application-level response cache status and runtime metrics.
+
+    Does NOT expose cached answer contents.
+    """
+    try:
+        from caching.cache_service import get_cache_instance
+        cache = get_cache_instance()
+        return cache.get_metrics()
+    except Exception as e:
+        logger.error(f"Error fetching cache status: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to retrieve cache status: {str(e)}",
+        )
+
+
+@app.post(
+    "/cache/clear",
+    response_model=CacheClearResponse,
+    summary="Flush Response Cache",
+    tags=["Response Caching"],
+)
+async def post_cache_clear():
+    """Clear all cached responses across active backends."""
+    try:
+        from caching.cache_service import get_cache_instance
+        cache = get_cache_instance()
+        success = cache.clear()
+        return {
+            "success": success,
+            "message": "Response cache cleared successfully." if success else "Failed to clear response cache.",
+        }
+    except Exception as e:
+        logger.error(f"Error clearing cache: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to clear cache: {str(e)}",
         )
 
 
@@ -706,4 +1010,174 @@ async def post_vector_search(payload: VectorSearchRequest):
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(re))
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+# =========================================================================
+# AI Evaluations Endpoints
+# =========================================================================
+
+from evaluation.evaluation_runner import EvaluationRunner, EvaluationRunOptions
+from evaluation.evaluation_dataset import EvaluationDataset, EvaluationTestCase
+from evaluation.evaluation_report import EvaluationReportGenerator
+
+
+@app.post(
+    "/evaluations/run",
+    summary="Execute AI Evaluation Run",
+    tags=["AI Evaluations"],
+)
+async def post_run_evaluation(payload: EvaluationRunRequest):
+    """Execute an evaluation run measuring Faithfulness, Answer Relevancy, Context Precision, Context Recall, and Answer Correctness.
+
+    Options allow filtering by sample_size, question_types, financial_year, top_k, and pass_threshold.
+    Reuses existing BudgetIQ RAG pipeline and ChromaDB collections.
+    """
+    try:
+        runner = EvaluationRunner()
+        opts = EvaluationRunOptions(
+            sample_size=payload.sample_size,
+            question_types=payload.question_types,
+            financial_year=payload.financial_year,
+            test_ids=payload.test_ids,
+            top_k=payload.top_k,
+            pass_threshold=payload.pass_threshold,
+            use_llm_evaluator=payload.use_llm_evaluator,
+            mock_chat_generation=payload.mock_chat_generation,
+        )
+        report = runner.run_batch(options=opts)
+        return report
+    except Exception as e:
+        logger.error(f"Evaluation run failed: {e}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@app.get(
+    "/evaluations/results",
+    summary="List Previous Evaluation Runs",
+    tags=["AI Evaluations"],
+)
+async def get_evaluation_results(limit: int = Query(20, ge=1, le=100)):
+    """Retrieve historical evaluation run summaries with scores and metrics."""
+    try:
+        runner = EvaluationRunner()
+        runs = runner.list_previous_runs(limit=limit)
+        return {"total_runs": len(runs), "runs": runs}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@app.get(
+    "/evaluations/results/{run_id}",
+    summary="Get Specific Evaluation Run Report",
+    tags=["AI Evaluations"],
+)
+async def get_evaluation_run_detail(run_id: str):
+    """Retrieve the full detailed report for a specific evaluation run."""
+    try:
+        runner = EvaluationRunner()
+        report = runner.get_run_by_id(run_id)
+        if not report:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Evaluation run '{run_id}' not found.",
+            )
+        return report
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@app.get(
+    "/evaluations/dataset",
+    summary="Get Evaluation Dataset Summary and Test Cases",
+    tags=["AI Evaluations"],
+)
+async def get_evaluation_dataset(
+    question_type: Optional[str] = Query(None, description="Filter by question type"),
+    financial_year: Optional[str] = Query(None, description="Filter by financial year"),
+    limit: Optional[int] = Query(None, ge=1, le=100),
+):
+    """Retrieve the curated benchmark evaluation dataset test cases and metadata."""
+    try:
+        dataset = EvaluationDataset()
+        types = [question_type] if question_type else None
+        cases = dataset.filter(question_types=types, financial_year=financial_year, limit=limit)
+        return {
+            "summary": dataset.get_summary(),
+            "returned_count": len(cases),
+            "test_cases": [tc.model_dump() for tc in cases],
+        }
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@app.post(
+    "/evaluations/test-single",
+    summary="Evaluate Single Test Case",
+    tags=["AI Evaluations"],
+)
+async def post_evaluate_single(payload: EvaluationSingleRequest):
+    """Run evaluation for a single benchmark or custom question."""
+    try:
+        runner = EvaluationRunner()
+        if payload.test_id:
+            tc = runner.dataset.get_by_id(payload.test_id)
+            if not tc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Test case '{payload.test_id}' not found in dataset.",
+                )
+        else:
+            if not payload.question:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Either 'test_id' or 'question' must be provided.",
+                )
+            tc = EvaluationTestCase(
+                id=f"adhoc-{int(time.time())}",
+                question=payload.question,
+                reference_answer=payload.reference_answer or payload.question,
+                reference_contexts=payload.reference_contexts or [],
+                financial_year=payload.financial_year,
+                question_type="factual",
+                is_sufficient=True,
+            )
+
+        res = runner.run_single(
+            test_case=tc,
+            top_k=payload.top_k,
+            mock_chat_generation=payload.mock_chat_generation,
+        )
+        return res.model_dump()
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Single test evaluation failed: {e}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@app.get(
+    "/evaluations/report/{run_id}/markdown",
+    summary="Get Evaluation Report as Markdown",
+    tags=["AI Evaluations"],
+)
+async def get_evaluation_report_markdown(run_id: str):
+    """Generate and return GitHub Flavored Markdown for an evaluation run."""
+    try:
+        runner = EvaluationRunner()
+        report = runner.get_run_by_id(run_id)
+        if not report:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Evaluation run '{run_id}' not found.",
+            )
+        generator = EvaluationReportGenerator()
+        md = generator.generate_markdown(report)
+        return {"run_id": run_id, "markdown": md}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
 

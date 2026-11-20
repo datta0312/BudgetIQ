@@ -1,4 +1,4 @@
-import { FileText, ChevronDown, CheckCircle2, ExternalLink } from 'lucide-react';
+import { FileText, ChevronDown, CheckCircle2, ExternalLink, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { API_BASE_URL } from '../utils/config.js';
 
@@ -9,6 +9,9 @@ export default function SourceCard({ source }) {
     source.similarity_score != null
       ? ` · ${(source.similarity_score * 100).toFixed(0)}% match`
       : '';
+
+  const hasCrossEncoderScore =
+    source.cross_encoder_score != null && source.cross_encoder_score !== undefined;
 
   const hasPdf = Boolean(source.document_id);
   const pdfUrl = hasPdf ? `${API_BASE_URL}/documents/${source.document_id}/pdf` : null;
@@ -41,6 +44,12 @@ export default function SourceCard({ source }) {
             {source.year ? `FY ${source.year}` : ''}
             {source.pagesLabel ? ` · ${source.pagesLabel}` : ''}
             {matchLabel}
+            {hasCrossEncoderScore && (
+              <span className="ce-score-badge" title="Cross-Encoder relevance score">
+                <Zap size={9} />
+                {source.cross_encoder_score.toFixed(2)}
+              </span>
+            )}
           </small>
         </span>
 

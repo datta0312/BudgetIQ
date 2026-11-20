@@ -18,6 +18,9 @@ export default function ChatPage({
   feedback,
   onFeedback,
   onMenu,
+  pendingImage,
+  onImageSelect,
+  onImageRemove,
 }) {
   const endRef = useRef(null);
 
@@ -105,8 +108,11 @@ export default function ChatPage({
       <ChatInput
         value={input}
         onChange={setInput}
-        onSubmit={() => onAsk(input)}
+        onSubmit={() => onAsk(input, pendingImage)}
         disabled={loading}
+        onImageSelect={onImageSelect}
+        pendingImage={pendingImage}
+        onImageRemove={onImageRemove}
       />
     </section>
   );

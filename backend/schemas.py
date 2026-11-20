@@ -28,6 +28,22 @@ class ChatRequest(BaseModel):
         le=20,
         description="Number of chunks to retrieve for context",
     )
+    conversation_id: Optional[str] = Field(
+        None,
+        description="Optional conversation identifier for multi-turn sessions",
+    )
+    image_id: Optional[str] = Field(
+        None,
+        description="Specific image ID to query within this conversation",
+    )
+    image_data: Optional[str] = Field(
+        None,
+        description="Base64 or data URL for inline image queries",
+    )
+    session_token: Optional[str] = Field(
+        None,
+        description="Cryptographic session ownership token for secure access",
+    )
 
     @field_validator("question", "message", mode="before")
     @classmethod
@@ -56,10 +72,28 @@ class SourceItem(BaseModel):
     year: Optional[str] = None
     page: Optional[str] = None
     excerpt: Optional[str] = None
+    text: Optional[str] = None
     chunk_id: Optional[str] = None
     document_id: Optional[str] = None
     doc_type: Optional[str] = None
     similarity_score: Optional[float] = None
+    cross_encoder_score: Optional[float] = None
+
+
+class RerankingMetrics(BaseModel):
+    """Performance metrics from the two-stage retrieval pipeline."""
+
+    reranking_enabled: bool = False
+    initial_retrieval_k: int = 0
+    chunks_retrieved: int = 0
+    retrieval_time_seconds: float = 0.0
+    reranking_time_seconds: float = 0.0
+    total_time_seconds: float = 0.0
+    chunks_selected: int = 0
+    model_name: Optional[str] = None
+    model_ready: bool = False
+    top_scores: List[float] = Field(default_factory=list)
+    error: Optional[str] = None
 
 
 class ChatResponse(BaseModel):
@@ -68,9 +102,67 @@ class ChatResponse(BaseModel):
     question: str
     answer: str
     sources: List[SourceItem] = Field(default_factory=list)
-    mode: str = "rag"
+    mode: str = "rag"  # "rag" or "vision"
     financial_year: Optional[str] = None
     model: Optional[str] = None
+    reranking_metrics: Optional[RerankingMetrics] = None
+    cached: Optional[bool] = False
+    cache_hit: Optional[bool] = False
+    response_time_seconds: Optional[float] = None
+    conversation_id: Optional[str] = None
+    image_id: Optional[str] = None
+    has_image_context: Optional[bool] = False
+    session_token: Optional[str] = None
+
+
+class ImageUploadResponse(BaseModel):
+    """Result of image upload and structured vision analysis."""
+
+    image_id: str
+    conversation_id: str
+    session_token: str
+    filename: str
+    mime_type: str
+    file_size_bytes: int
+    width: Optional[int] = None
+    height: Optional[int] = None
+    structured_description: str
+    preview_url: str
+    created_at: float
+
+
+class CacheMetricsResponse(BaseModel):
+    """Metrics and status for application-level response caching."""
+
+    cache_enabled: bool
+    backend_type: str
+    backend_connected: bool
+    hits: int
+    misses: int
+    total_requests: int
+    hit_rate_percentage: float
+    writes: int
+    errors: int
+    entry_count: int
+    default_ttl_seconds: int
+
+
+class CacheClearResponse(BaseModel):
+    """Response for cache flush operation."""
+
+    success: bool
+    message: str
+
+
+class RerankingStatusResponse(BaseModel):
+    """Status of the cross-encoder reranking module."""
+
+    reranking_enabled: bool
+    model_name: str
+    model_loaded: bool
+    load_error: Optional[str] = None
+    initial_retrieval_k: int
+    final_context_k: int
 
 
 class HealthResponse(BaseModel):
@@ -79,6 +171,8 @@ class HealthResponse(BaseModel):
     status: str = "healthy"
     phase: int = 6
     vector_store_status: Optional[str] = "ready"
+    cache_status: Optional[str] = "ready"
+    cache_backend: Optional[str] = "in-memory"
     total_records: Optional[int] = None
     documents_indexed: Optional[int] = None
     storage_validated: Optional[bool] = True
@@ -508,6 +602,7 @@ class VectorSearchResultItem(BaseModel):
     similarity_score: Optional[float] = None
 
 
+
 class VectorSearchResponse(BaseModel):
     """Response payload for similarity search containing ranked results."""
 
@@ -517,4 +612,83 @@ class VectorSearchResponse(BaseModel):
     financial_year_filter: Optional[str] = None
     doc_type_filter: Optional[str] = None
     message: Optional[str] = None
+
+
+# =========================================================================
+# AI Evaluations Schemas
+# =========================================================================
+
+
+class EvaluationRunRequest(BaseModel):
+    """Request payload for initiating an AI evaluation run."""
+
+    sample_size: Optional[int] = Field(
+        None,
+        ge=1,
+        le=100,
+        description="Limit the number of benchmark test cases to evaluate (e.g. 5 for a quick check)",
+        examples=[5],
+    )
+    question_types: Optional[List[str]] = Field(
+        None,
+        description="Optional filter by question type: 'factual', 'expenditure', 'comparison', 'insufficient_information'",
+        examples=[["factual", "expenditure"]],
+    )
+    financial_year: Optional[str] = Field(
+        None,
+        description="Filter test cases by specific financial year (e.g. '2026-27')",
+        examples=["2026-27"],
+    )
+    test_ids: Optional[List[str]] = Field(
+        None,
+        description="Specific test case IDs to run, e.g. ['eval-001', 'eval-002']",
+    )
+    top_k: int = Field(
+        5,
+        ge=1,
+        le=10,
+        description="Number of context chunks to retrieve for each question",
+    )
+    pass_threshold: float = Field(
+        0.65,
+        ge=0.0,
+        le=1.0,
+        description="Minimum average score required to mark a test case as passed",
+    )
+    use_llm_evaluator: bool = Field(
+        False,
+        description="Whether to use Groq LLM for claim-level verification",
+    )
+    mock_chat_generation: bool = Field(
+        False,
+        description="Whether to use fast mock responses (avoids consuming Groq API quota)",
+    )
+
+
+class EvaluationSingleRequest(BaseModel):
+    """Request payload for evaluating a single question."""
+
+    test_id: Optional[str] = Field(
+        None,
+        description="Existing test case ID from dataset to run (e.g. 'eval-001')",
+    )
+    question: Optional[str] = Field(
+        None,
+        description="Custom question if evaluating ad-hoc query",
+    )
+    reference_answer: Optional[str] = Field(
+        None,
+        description="Ground truth reference answer for custom query",
+    )
+    reference_contexts: Optional[List[str]] = Field(
+        None,
+        description="Ground truth context excerpts for custom query",
+    )
+    financial_year: Optional[str] = Field(
+        None,
+        description="Financial year for filtering retrieval",
+    )
+    top_k: int = Field(5, ge=1, le=10)
+    mock_chat_generation: bool = Field(False)
+
 

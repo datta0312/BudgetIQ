@@ -1,4 +1,4 @@
-import { Landmark, Plus, Search, MessageSquare, FileText, Settings, X, PanelLeftClose } from 'lucide-react';
+import { Landmark, Plus, Search, MessageSquare, FileText, Settings, X, PanelLeftClose, ShieldCheck } from 'lucide-react';
 
 export default function Sidebar({ open, onClose, page, setPage, conversations, activeId, onNewChat, onSelectChat, search, setSearch, collapsed, setCollapsed }) {
   const filtered = conversations.filter(c => c.title.toLowerCase().includes(search.toLowerCase()));
@@ -11,7 +11,12 @@ export default function Sidebar({ open, onClose, page, setPage, conversations, a
         <div className="side-label">Recent conversations <span>{filtered.length}</span></div>
         <div className="conversation-list">{filtered.length ? filtered.map(c => <button key={c.id} className={`conversation-item ${activeId === c.id ? 'active' : ''}`} onClick={() => {onSelectChat(c.id); onClose();}} title={c.title}><MessageSquare size={15}/><span>{c.title}</span></button>) : <p className="side-empty">No matching conversations</p>}</div>
         <div className="side-label nav-label">Workspace</div>
-        <nav className="side-nav"><button className={page === 'chat' ? 'active' : ''} onClick={() => {setPage('chat');onClose();}}><MessageSquare size={16}/><span>Budget chat</span></button><button className={page === 'docs' ? 'active' : ''} onClick={() => {setPage('docs');onClose();}}><FileText size={16}/><span>Document library</span></button><button className={page === 'settings' ? 'active' : ''} onClick={() => {setPage('settings');onClose();}}><Settings size={16}/><span>Settings</span></button></nav>
+        <nav className="side-nav">
+          <button className={page === 'chat' ? 'active' : ''} onClick={() => {setPage('chat');onClose();}}><MessageSquare size={16}/><span>Budget chat</span></button>
+          <button className={page === 'docs' ? 'active' : ''} onClick={() => {setPage('docs');onClose();}}><FileText size={16}/><span>Document library</span></button>
+          <button className={page === 'evals' ? 'active' : ''} onClick={() => {setPage('evals');onClose();}}><ShieldCheck size={16}/><span>AI Evaluations</span></button>
+          <button className={page === 'settings' ? 'active' : ''} onClick={() => {setPage('settings');onClose();}}><Settings size={16}/><span>Settings</span></button>
+        </nav>
       </div>
       <div className="sidebar-footer"><div className="avatar">BI</div><div className="profile-copy"><strong>BudgetIQ</strong><span><i/> Phase 6 · Groq RAG</span></div></div>
     </aside>

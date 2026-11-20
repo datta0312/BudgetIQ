@@ -1,0 +1,886 @@
+{
+  "run_id": "run_20261112_123901",
+  "timestamp": "2026-11-12T12:39:20.845792+00:00",
+  "status": "completed",
+  "total_evaluated": 5,
+  "passed_count": 4,
+  "failed_count": 1,
+  "pass_rate_percentage": 80.0,
+  "total_duration_seconds": 18.92,
+  "summary": {
+    "faithfulness": 0.9048,
+    "answer_relevancy": 0.8567,
+    "context_precision": 0.7967,
+    "context_recall": 1.0,
+    "answer_correctness": 0.6594
+  },
+  "metric_explanations": {
+    "faithfulness": "Measures whether claims in the generated answer are grounded in the retrieved document context. A high score (>= 0.70) indicates answers are factually supported without hallucination.",
+    "answer_relevancy": "Measures whether the generated answer directly addresses the user's question. Penalizes redundant, tangential, or evasive responses.",
+    "context_precision": "Measures whether the relevant chunks are ranked higher in the retrieved context (Mean Average Precision). A high score indicates the most informative chunks are prioritized at top ranks.",
+    "context_recall": "Measures whether the retrieved context contains all the key facts present in the reference answer. A high score indicates complete information retrieval without omissions.",
+    "answer_correctness": "Measures the factual accuracy and semantic similarity of the generated answer compared to ground truth. Evaluates numeric accuracy, scheme names, and conceptual alignment."
+  },
+  "breakdown_by_question_type": {
+    "factual": {
+      "total": 5,
+      "passed": 4,
+      "failed": 1,
+      "pass_rate_percentage": 80.0,
+      "average_score": 0.8435
+    }
+  },
+  "failures": [
+    {
+      "test_id": "eval-001",
+      "question": "Which article of the Constitution mandates the presentation of the Annual Financial Statement (Union Budget)?",
+      "question_type": "factual",
+      "financial_year": "2026-27",
+      "average_score": 0.7482,
+      "failure_reasons": [
+        "Low Correctness (0.4599): Low correctness: answer details diverge from reference (semantic: 0.7, F1: 0.22)."
+      ],
+      "scores": {
+        "faithfulness": 0.6667,
+        "answer_relevancy": 0.7812,
+        "context_precision": 0.8333,
+        "context_recall": 1.0,
+        "answer_correctness": 0.4599
+      }
+    }
+  ],
+  "test_results": [
+    {
+      "test_id": "eval-001",
+      "question": "Which article of the Constitution mandates the presentation of the Annual Financial Statement (Union Budget)?",
+      "financial_year": "2026-27",
+      "question_type": "factual",
+      "is_sufficient": true,
+      "generated_answer": "Based on the provided excerpts, the specific article of the Constitution that mandates the presentation of the **Annual Financial Statement** is **not explicitly stated** in the text.\n\nHowever, the excerpts do mention other constitutional articles related to different budget components:\n* **Article 110(1)(a)** is cited as the requirement for presenting the **Finance Bill**.\n* **Article 266** is cited as the source of existence for the **Consolidated Fund of India**.\n* The text notes that the distinction between revenue and capital expenditure is \"mandated in the Constitution of India,\" but it does not specify the article number for this mandate or for the presentation of the Annual Financial Statement itself.\n\nTherefore, the answer cannot be verified from the provided documents.",
+      "reference_answer": "Under Article 112 of the Constitution of India, the Annual Financial Statement (commonly known as the Union Budget) must be laid before both Houses of Parliament for each financial year, stating the estimated receipts and expenditure of the Government of India.",
+      "retrieved_contexts": [
+        "the latter are also included in the Demand presented for that service \nbut the ‘voted’ and ‘charged’ provisions are shown separately in that Demand.\nC.       Finance Bill\n\t\nAt the time of presentation of the Annual Financial Statement before the Parliament, \na Finance Bill is…",
+        "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the…",
+        "KEY TO BUDGET DOCUMENTS\nBUDGET 2026-2027\n1.\t\nThe list of Budget documents presented to the Parliament, besides the Finance \nMinister’s Budget Speech, is given below:\nA.\t\nAnnual Financial Statement (AFS)\nB.\t\nDemands for Grants (DG)\nC.\t\nFinance Bill\nD.\t\nFiscal Policy Statements…",
+        "Receipt Budget\n\t\nDetails of Estimates of receipts included in the Annual Financial Statement are \ncontained in the document “Receipt Budget”. This document provides details of tax and",
+        "Receipt Budget, 2026-2027 \n \n \n \n \n \nINTRODUCTORY  NOTE  \n \n \nThe document is organised into two parts: Part A-Receipts and Part B-Asset \nand Liability statements.   \nPart A contains abstract of all types of receipts alongwith their  break-ups \nand explanatory notes. There are…"
+      ],
+      "reference_contexts": [
+        "The documents shown at Serial Nos. A, B, and C are mandated by Articles 112, 113(2) and 110(a) of the Constitution respectively. 2.1 A brief description of the Budget documents is given below: A. Annual Financial Statement (AFS) Article 112 of the Constitution mandates that for every financial year, the President shall cause to be laid before both the Houses of Parliament, the 'Annual Financial Statement'."
+      ],
+      "retrieved_sources": [
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 5",
+          "page_number": 5,
+          "excerpt": "the latter are also included in the Demand presented for that service \nbut the ‘voted’ and ‘charged’ provisions are shown separately in that Demand.\nC.       Finance Bill\n\t\nAt the time of presentation of the Annual Financial Statement before the Parliament, \na Finance Bill is…",
+          "text": "the latter are also included in the Demand presented for that service \nbut the ‘voted’ and ‘charged’ provisions are shown separately in that Demand.\nC.       Finance Bill\n\t\nAt the time of presentation of the Annual Financial Statement before the Parliament, \na Finance Bill is also presented in fulfilment of the requirement of Article 110(1)(a) of the \nConstitution, detailing the imposition, abolition, remission, alteration or regulation of taxes \nproposed in the Budget. It also contains other provisions relating to Budget that could be \nclassified as Money Bill. A Finance Bill is a Money Bill as defined under the Article 110 of \nthe Constitution. \nD.       Fiscal Policy Statements mandated under FRBM Act, 2003\ni.",
+          "chunk_id": "key-2026-27-c0018",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.5805
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 3",
+          "page_number": 3,
+          "excerpt": "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the…",
+          "text": "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the \nexpenditure on other accounts, as mandated in the Constitution of India. The Revenue \nand the Capital sections together make the Union Budget. The estimates of receipts and \nexpenditure included in the Annual Financial Statement are net of refunds and recoveries, \nrespectively.\n\t\nThe significance of the Consolidated Fund, the Contingency Fund and the Public \nAccount as well as the distinguishing features of the Revenue and the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution.",
+          "chunk_id": "key-2026-27-c0005",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.5725
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 2",
+          "page_number": 2,
+          "excerpt": "KEY TO BUDGET DOCUMENTS\nBUDGET 2026-2027\n1.\t\nThe list of Budget documents presented to the Parliament, besides the Finance \nMinister’s Budget Speech, is given below:\nA.\t\nAnnual Financial Statement (AFS)\nB.\t\nDemands for Grants (DG)\nC.\t\nFinance Bill\nD.\t\nFiscal Policy Statements…",
+          "text": "KEY TO BUDGET DOCUMENTS\nBUDGET 2026-2027\n1.\t\nThe list of Budget documents presented to the Parliament, besides the Finance \nMinister’s Budget Speech, is given below:\nA.\t\nAnnual Financial Statement (AFS)\nB.\t\nDemands for Grants (DG)\nC.\t\nFinance Bill\nD.\t\nFiscal Policy Statements mandated under Fiscal Responsibility and Budget \nManagement (FRBM) Act, 2003 \ni.\t\nMacro-Economic Framework Statement\nii.\t\nMedium-Term Fiscal Policy cum Fiscal Policy Strategy Statement\nE.\t\nExpenditure Budget\nF.\t\nReceipt Budget\nG.\t\nExpenditure Profile\nH.\t\nBudget at a Glance\nI.\t\nMemorandum Explaining the Provisions in the Finance Bill\nJ.\t\nOutput Outcome Monitoring Framework\nK.\t\nKey Features of Budget 2026-27\nL.\t\nImplementation of Budget Announcements 2025-26\n\t\nThe documents shown at Serial Nos.",
+          "chunk_id": "key-2026-27-c0002",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.54
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 6",
+          "page_number": 6,
+          "excerpt": "Receipt Budget\n\t\nDetails of Estimates of receipts included in the Annual Financial Statement are \ncontained in the document “Receipt Budget”. This document provides details of tax and",
+          "text": "Receipt Budget\n\t\nDetails of Estimates of receipts included in the Annual Financial Statement are \ncontained in the document “Receipt Budget”. This document provides details of tax and",
+          "chunk_id": "key-2026-27-c0024",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.536
+        },
+        {
+          "doc": "Receipt Budget 2026-27",
+          "year": "2026-27",
+          "page": "Page 5",
+          "page_number": 5,
+          "excerpt": "Receipt Budget, 2026-2027 \n \n \n \n \n \nINTRODUCTORY  NOTE  \n \n \nThe document is organised into two parts: Part A-Receipts and Part B-Asset \nand Liability statements.   \nPart A contains abstract of all types of receipts alongwith their  break-ups \nand explanatory notes. There are…",
+          "text": "Receipt Budget, 2026-2027 \n \n \n \n \n \nINTRODUCTORY  NOTE  \n \n \nThe document is organised into two parts: Part A-Receipts and Part B-Asset \nand Liability statements.   \nPart A contains abstract of all types of receipts alongwith their  break-ups \nand explanatory notes. There are statements on Tax,  Non Tax Revenue and \nCapital (Debt and Non Debt) Receipts.  Considering huge quantum of resources \ndevolved to States as their share in Union taxes, the state-wise estimates of \ndevolution for BE (2026-2027), RE (2025-2026) and  Actuals (2024-2025)  are \ngiven in Annex 4, 4A and 4B respectively. These statements greatly help States \nplan their finances and cash management. \nPart B contains statements of different types of assets and liabilities with a \nview to present an overall financial position of Government.",
+          "chunk_id": "rec-2026-27-c0007",
+          "document_id": "rec-2026-27",
+          "doc_type": "receipt_budget",
+          "similarity_score": 0.5334
+        }
+      ],
+      "faithfulness": {
+        "name": "faithfulness",
+        "score": 0.6667,
+        "is_available": true,
+        "reason": "Low grounding: only 4/6 claims verified in context.",
+        "metadata": {
+          "total_claims": 6,
+          "supported_claims": 4,
+          "claims": [
+            {
+              "claim": "Based on the provided excerpts, the specific article of the Constitution that ma...",
+              "max_similarity": 0.487,
+              "is_supported": true
+            },
+            {
+              "claim": "However, the excerpts do mention other constitutional articles related to differ...",
+              "max_similarity": 0.558,
+              "is_supported": false
+            },
+            {
+              "claim": "* **Article 110(1)(a)** is cited as the requirement for presenting the **Finance...",
+              "max_similarity": 0.678,
+              "is_supported": true
+            },
+            {
+              "claim": "* **Article 266** is cited as the source of existence for the **Consolidated Fun...",
+              "max_similarity": 0.577,
+              "is_supported": true
+            },
+            {
+              "claim": "* The text notes that the distinction between revenue and capital expenditure is...",
+              "max_similarity": 0.588,
+              "is_supported": true
+            },
+            {
+              "claim": "Therefore, the answer cannot be verified from the provided documents.",
+              "max_similarity": 0.25,
+              "is_supported": false
+            }
+          ]
+        }
+      },
+      "answer_relevancy": {
+        "name": "answer_relevancy",
+        "score": 0.7812,
+        "is_available": true,
+        "reason": "High relevancy (similarity: 0.69, topic overlap: 0.89).",
+        "metadata": {
+          "semantic_similarity": 0.6874,
+          "token_overlap": 0.8889
+        }
+      },
+      "context_precision": {
+        "name": "context_precision",
+        "score": 0.8333,
+        "is_available": true,
+        "reason": "Precision@K: 2/5 chunks relevant (MAP: 0.8333).",
+        "metadata": {
+          "retrieved_count": 5,
+          "relevant_count": 2,
+          "relevance_pattern": [
+            true,
+            false,
+            true,
+            false,
+            false
+          ]
+        }
+      },
+      "context_recall": {
+        "name": "context_recall",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "1/1 reference facts recalled in retrieved context.",
+        "metadata": {
+          "total_facts": 1,
+          "recalled_facts": 1
+        }
+      },
+      "answer_correctness": {
+        "name": "answer_correctness",
+        "score": 0.4599,
+        "is_available": true,
+        "reason": "Low correctness: answer details diverge from reference (semantic: 0.7, F1: 0.22).",
+        "metadata": {
+          "semantic_similarity": 0.7036,
+          "factual_f1": 0.2162
+        }
+      },
+      "average_score": 0.7482,
+      "passed": false,
+      "failure_reasons": [
+        "Low Correctness (0.4599): Low correctness: answer details diverge from reference (semantic: 0.7, F1: 0.22)."
+      ],
+      "latency_seconds": 1.81
+    },
+    {
+      "test_id": "eval-002",
+      "question": "From which article of the Constitution does the Consolidated Fund of India draw its existence?",
+      "financial_year": "2026-27",
+      "question_type": "factual",
+      "is_sufficient": true,
+      "generated_answer": "The Consolidated Fund of India draws its existence from **Article 266** of the Constitution of India.",
+      "reference_answer": "The Consolidated Fund of India (CFI) draws its existence from Article 266 of the Constitution. All revenues received by the Government, loans raised, and recoveries of loans form the Consolidated Fund.",
+      "retrieved_contexts": [
+        "the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution. All revenues received by the Government, loans raised by it, and also \nreceipts from recoveries of loans granted by it, together…",
+        "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the…",
+        "of the President of India to \nfacilitate meeting of urgent unforeseen expenditure by the Government, pending \nauthorization from the Parliament. Parliamentary approval for such unforeseen \nexpenditure is obtained, ex-post-facto, and an equivalent amount is drawn from \nthe…",
+        "India and the Central Vigilance Commission, Interest on and repayment of \nloans raised by the Government and payments made to satisfy decrees of \ncourts etc., are charged on the Consolidated Fund and are not required to \nbe voted by the Parliament.\nB.       Demands for Grants…",
+        "of expenditure in the Demands for Grants are shown according to the \naccounting classification referred to under Article 150 of the Constitution.\n•\t\nThe Annual Financial Statement shows, certain disbursements distinctly, \nwhich are charged on the Consolidated Fund of India. The…"
+      ],
+      "reference_contexts": [
+        "The Consolidated Fund of India (CFI) draws its existence from Article 266 of the Constitution. All revenues received by the Government, loans raised and recoveries of loans form the Consolidated Fund. All expenditure of the Government is incurred from the Consolidated Fund of India and no amount can be withdrawn from the Fund without authorization from the Parliament."
+      ],
+      "retrieved_sources": [
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 3",
+          "page_number": 3,
+          "excerpt": "the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution. All revenues received by the Government, loans raised by it, and also \nreceipts from recoveries of loans granted by it, together…",
+          "text": "the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution. All revenues received by the Government, loans raised by it, and also \nreceipts from recoveries of loans granted by it, together form the Consolidated \nFund of India. All expenditure of the Government is incurred from the Consolidated \nFund of India, and no amount can be drawn from the Consolidated Fund without \ndue authorization from the Parliament.\nii.\t Article 267 of the Constitution authorizes the existence of a Contingency Fund \nof India, which is an imprest placed at the disposal of the President of India to \nfacilitate meeting of urgent unforeseen expenditure by the Government, pending \nauthorization from the Parliament.",
+          "chunk_id": "key-2026-27-c0006",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.7919
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 3",
+          "page_number": 3,
+          "excerpt": "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the…",
+          "text": "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the \nexpenditure on other accounts, as mandated in the Constitution of India. The Revenue \nand the Capital sections together make the Union Budget. The estimates of receipts and \nexpenditure included in the Annual Financial Statement are net of refunds and recoveries, \nrespectively.\n\t\nThe significance of the Consolidated Fund, the Contingency Fund and the Public \nAccount as well as the distinguishing features of the Revenue and the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution.",
+          "chunk_id": "key-2026-27-c0005",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.7113
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 3",
+          "page_number": 3,
+          "excerpt": "of the President of India to \nfacilitate meeting of urgent unforeseen expenditure by the Government, pending \nauthorization from the Parliament. Parliamentary approval for such unforeseen \nexpenditure is obtained, ex-post-facto, and an equivalent amount is drawn from \nthe…",
+          "text": "of the President of India to \nfacilitate meeting of urgent unforeseen expenditure by the Government, pending \nauthorization from the Parliament. Parliamentary approval for such unforeseen \nexpenditure is obtained, ex-post-facto, and an equivalent amount is drawn from \nthe Consolidated Fund to recoup the Contingency Fund after such ex-post-facto \napproval. The corpus of the Contingency Fund as authorized by Parliament \npresently stands at ₹30,000 crore.\niii.\t Moneys held by Government in trust are kept in the Public Account. The Public \nAccount draws its existence from Article 266 (2) of the Constitution of India. \nProvident Funds, Small Savings collections, receipts of Government set apart for \nexpenditure on specific objects such as road development, primary education, \nother Reserve/Special Funds etc., are examples of moneys kept in the Public",
+          "chunk_id": "key-2026-27-c0007",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6292
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 4",
+          "page_number": 4,
+          "excerpt": "India and the Central Vigilance Commission, Interest on and repayment of \nloans raised by the Government and payments made to satisfy decrees of \ncourts etc., are charged on the Consolidated Fund and are not required to \nbe voted by the Parliament.\nB.       Demands for Grants…",
+          "text": "India and the Central Vigilance Commission, Interest on and repayment of \nloans raised by the Government and payments made to satisfy decrees of \ncourts etc., are charged on the Consolidated Fund and are not required to \nbe voted by the Parliament.\nB.       Demands for Grants (DG)\ni.\t Article 113 of the Constitution mandates that the estimates of expenditure from \nthe Consolidated Fund of India included in the Annual Financial Statement and \nrequired to be voted by the Lok Sabha be submitted in the form of Demands for",
+          "chunk_id": "key-2026-27-c0014",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6162
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 4",
+          "page_number": 4,
+          "excerpt": "of expenditure in the Demands for Grants are shown according to the \naccounting classification referred to under Article 150 of the Constitution.\n•\t\nThe Annual Financial Statement shows, certain disbursements distinctly, \nwhich are charged on the Consolidated Fund of India. The…",
+          "text": "of expenditure in the Demands for Grants are shown according to the \naccounting classification referred to under Article 150 of the Constitution.\n•\t\nThe Annual Financial Statement shows, certain disbursements distinctly, \nwhich are charged on the Consolidated Fund of India. The Constitution of \nIndia mandates that items of expenditure such as emoluments of the President \nand other expenditure relating to his office, salaries and allowances of the \nChairman and the Deputy Chairman of the Rajya Sabha and the Speaker and \nthe Deputy Speaker of the Lok Sabha, salaries, allowances and pensions of \nthe Judges of the Supreme Court, the Comptroller and Auditor-General of \nIndia and the Central Vigilance Commission, Interest on and repayment of \nloans raised by the Government and payments made to satisfy decrees of",
+          "chunk_id": "key-2026-27-c0013",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6046
+        }
+      ],
+      "faithfulness": {
+        "name": "faithfulness",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "1/1 claims supported by context.",
+        "metadata": {
+          "total_claims": 1,
+          "supported_claims": 1,
+          "claims": [
+            {
+              "claim": "The Consolidated Fund of India draws its existence from **Article 266** of the C...",
+              "max_similarity": 0.721,
+              "is_supported": true
+            }
+          ]
+        }
+      },
+      "answer_relevancy": {
+        "name": "answer_relevancy",
+        "score": 0.9158,
+        "is_available": true,
+        "reason": "High relevancy (similarity: 0.88, topic overlap: 0.78).",
+        "metadata": {
+          "semantic_similarity": 0.8797,
+          "token_overlap": 0.7778
+        }
+      },
+      "context_precision": {
+        "name": "context_precision",
+        "score": 0.8875,
+        "is_available": true,
+        "reason": "Precision@K: 4/5 chunks relevant (MAP: 0.8875).",
+        "metadata": {
+          "retrieved_count": 5,
+          "relevant_count": 4,
+          "relevance_pattern": [
+            true,
+            true,
+            false,
+            true,
+            true
+          ]
+        }
+      },
+      "context_recall": {
+        "name": "context_recall",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "1/1 reference facts recalled in retrieved context.",
+        "metadata": {
+          "total_facts": 1,
+          "recalled_facts": 1
+        }
+      },
+      "answer_correctness": {
+        "name": "answer_correctness",
+        "score": 0.729,
+        "is_available": true,
+        "reason": "Correctness: 0.729 (semantic: 0.79, factual F1: 0.67).",
+        "metadata": {
+          "semantic_similarity": 0.7913,
+          "factual_f1": 0.6667
+        }
+      },
+      "average_score": 0.9065,
+      "passed": true,
+      "failure_reasons": [],
+      "latency_seconds": 1.53
+    },
+    {
+      "test_id": "eval-003",
+      "question": "What is the purpose of the Contingency Fund of India and under whose disposal is it kept?",
+      "financial_year": "2026-27",
+      "question_type": "factual",
+      "is_sufficient": true,
+      "generated_answer": "The Contingency Fund of India is an imprest kept at the disposal of the **President of India**. Its primary purpose is to facilitate the meeting of **urgent unforeseen expenditure** by the Government while awaiting authorization from the Parliament.\n\nKey details include:\n* **Constitutional Basis:** It derives its existence from Article 267 of the Constitution.\n* **Reimbursement:** Parliamentary approval for such expenditure is obtained ex-post-facto. Once approved, an equivalent amount is drawn from the Consolidated Fund of India to recoup the Contingency Fund.\n* **Current Corpus:** The corpus of the Contingency Fund, as authorized by Parliament, stands at ₹30,000 crore.",
+      "reference_answer": "The Contingency Fund of India is an imprest placed at the disposal of the President of India to facilitate meeting urgent unforeseen expenditure by the Government, pending authorization from Parliament under Article 267 of the Constitution.",
+      "retrieved_contexts": [
+        "the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution. All revenues received by the Government, loans raised by it, and also \nreceipts from recoveries of loans granted by it, together…",
+        "of the President of India to \nfacilitate meeting of urgent unforeseen expenditure by the Government, pending \nauthorization from the Parliament. Parliamentary approval for such unforeseen \nexpenditure is obtained, ex-post-facto, and an equivalent amount is drawn from \nthe…",
+        "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the…",
+        "of expenditure in the Demands for Grants are shown according to the \naccounting classification referred to under Article 150 of the Constitution.\n•\t\nThe Annual Financial Statement shows, certain disbursements distinctly, \nwhich are charged on the Consolidated Fund of India. The…",
+        "India and the Central Vigilance Commission, Interest on and repayment of \nloans raised by the Government and payments made to satisfy decrees of \ncourts etc., are charged on the Consolidated Fund and are not required to \nbe voted by the Parliament.\nB.       Demands for Grants…"
+      ],
+      "reference_contexts": [
+        "The Contingency Fund of India is an imprest placed at the disposal of the President of India to facilitate meeting of urgent unforeseen expenditure by the Government, pending authorization from the Parliament. Parliamentary approval for such unforeseen expenditure is obtained, ex-post-facto, and an equivalent amount is drawn from the Consolidated Fund to recoup the Contingency Fund."
+      ],
+      "retrieved_sources": [
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 3",
+          "page_number": 3,
+          "excerpt": "the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution. All revenues received by the Government, loans raised by it, and also \nreceipts from recoveries of loans granted by it, together…",
+          "text": "the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution. All revenues received by the Government, loans raised by it, and also \nreceipts from recoveries of loans granted by it, together form the Consolidated \nFund of India. All expenditure of the Government is incurred from the Consolidated \nFund of India, and no amount can be drawn from the Consolidated Fund without \ndue authorization from the Parliament.\nii.\t Article 267 of the Constitution authorizes the existence of a Contingency Fund \nof India, which is an imprest placed at the disposal of the President of India to \nfacilitate meeting of urgent unforeseen expenditure by the Government, pending \nauthorization from the Parliament.",
+          "chunk_id": "key-2026-27-c0006",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6993
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 3",
+          "page_number": 3,
+          "excerpt": "of the President of India to \nfacilitate meeting of urgent unforeseen expenditure by the Government, pending \nauthorization from the Parliament. Parliamentary approval for such unforeseen \nexpenditure is obtained, ex-post-facto, and an equivalent amount is drawn from \nthe…",
+          "text": "of the President of India to \nfacilitate meeting of urgent unforeseen expenditure by the Government, pending \nauthorization from the Parliament. Parliamentary approval for such unforeseen \nexpenditure is obtained, ex-post-facto, and an equivalent amount is drawn from \nthe Consolidated Fund to recoup the Contingency Fund after such ex-post-facto \napproval. The corpus of the Contingency Fund as authorized by Parliament \npresently stands at ₹30,000 crore.\niii.\t Moneys held by Government in trust are kept in the Public Account. The Public \nAccount draws its existence from Article 266 (2) of the Constitution of India. \nProvident Funds, Small Savings collections, receipts of Government set apart for \nexpenditure on specific objects such as road development, primary education, \nother Reserve/Special Funds etc., are examples of moneys kept in the Public",
+          "chunk_id": "key-2026-27-c0007",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6858
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 3",
+          "page_number": 3,
+          "excerpt": "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the…",
+          "text": "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the \nexpenditure on other accounts, as mandated in the Constitution of India. The Revenue \nand the Capital sections together make the Union Budget. The estimates of receipts and \nexpenditure included in the Annual Financial Statement are net of refunds and recoveries, \nrespectively.\n\t\nThe significance of the Consolidated Fund, the Contingency Fund and the Public \nAccount as well as the distinguishing features of the Revenue and the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution.",
+          "chunk_id": "key-2026-27-c0005",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6638
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 4",
+          "page_number": 4,
+          "excerpt": "of expenditure in the Demands for Grants are shown according to the \naccounting classification referred to under Article 150 of the Constitution.\n•\t\nThe Annual Financial Statement shows, certain disbursements distinctly, \nwhich are charged on the Consolidated Fund of India. The…",
+          "text": "of expenditure in the Demands for Grants are shown according to the \naccounting classification referred to under Article 150 of the Constitution.\n•\t\nThe Annual Financial Statement shows, certain disbursements distinctly, \nwhich are charged on the Consolidated Fund of India. The Constitution of \nIndia mandates that items of expenditure such as emoluments of the President \nand other expenditure relating to his office, salaries and allowances of the \nChairman and the Deputy Chairman of the Rajya Sabha and the Speaker and \nthe Deputy Speaker of the Lok Sabha, salaries, allowances and pensions of \nthe Judges of the Supreme Court, the Comptroller and Auditor-General of \nIndia and the Central Vigilance Commission, Interest on and repayment of \nloans raised by the Government and payments made to satisfy decrees of",
+          "chunk_id": "key-2026-27-c0013",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.5396
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 4",
+          "page_number": 4,
+          "excerpt": "India and the Central Vigilance Commission, Interest on and repayment of \nloans raised by the Government and payments made to satisfy decrees of \ncourts etc., are charged on the Consolidated Fund and are not required to \nbe voted by the Parliament.\nB.       Demands for Grants…",
+          "text": "India and the Central Vigilance Commission, Interest on and repayment of \nloans raised by the Government and payments made to satisfy decrees of \ncourts etc., are charged on the Consolidated Fund and are not required to \nbe voted by the Parliament.\nB.       Demands for Grants (DG)\ni.\t Article 113 of the Constitution mandates that the estimates of expenditure from \nthe Consolidated Fund of India included in the Annual Financial Statement and \nrequired to be voted by the Lok Sabha be submitted in the form of Demands for",
+          "chunk_id": "key-2026-27-c0014",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.5218
+        }
+      ],
+      "faithfulness": {
+        "name": "faithfulness",
+        "score": 0.8571,
+        "is_available": true,
+        "reason": "6/7 claims supported by context.",
+        "metadata": {
+          "total_claims": 7,
+          "supported_claims": 6,
+          "claims": [
+            {
+              "claim": "The Contingency Fund of India is an imprest kept at the disposal of the **Presid...",
+              "max_similarity": 0.611,
+              "is_supported": true
+            },
+            {
+              "claim": "Its primary purpose is to facilitate the meeting of **urgent unforeseen expendit...",
+              "max_similarity": 0.687,
+              "is_supported": true
+            },
+            {
+              "claim": "Key details include:",
+              "max_similarity": 0.201,
+              "is_supported": false
+            },
+            {
+              "claim": "* **Constitutional Basis:** It derives its existence from Article 267 of the Con...",
+              "max_similarity": 0.399,
+              "is_supported": true
+            },
+            {
+              "claim": "* **Reimbursement:** Parliamentary approval for such expenditure is obtained ex-...",
+              "max_similarity": 0.725,
+              "is_supported": true
+            },
+            {
+              "claim": "Once approved, an equivalent amount is drawn from the Consolidated Fund of India...",
+              "max_similarity": 0.553,
+              "is_supported": true
+            },
+            {
+              "claim": "* **Current Corpus:** The corpus of the Contingency Fund, as authorized by Parli...",
+              "max_similarity": 0.614,
+              "is_supported": true
+            }
+          ]
+        }
+      },
+      "answer_relevancy": {
+        "name": "answer_relevancy",
+        "score": 0.893,
+        "is_available": true,
+        "reason": "High relevancy (similarity: 0.85, topic overlap: 0.75).",
+        "metadata": {
+          "semantic_similarity": 0.8471,
+          "token_overlap": 0.75
+        }
+      },
+      "context_precision": {
+        "name": "context_precision",
+        "score": 0.6792,
+        "is_available": true,
+        "reason": "Precision@K: 4/5 chunks relevant (MAP: 0.6792).",
+        "metadata": {
+          "retrieved_count": 5,
+          "relevant_count": 4,
+          "relevance_pattern": [
+            false,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      "context_recall": {
+        "name": "context_recall",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "1/1 reference facts recalled in retrieved context.",
+        "metadata": {
+          "total_facts": 1,
+          "recalled_facts": 1
+        }
+      },
+      "answer_correctness": {
+        "name": "answer_correctness",
+        "score": 0.6967,
+        "is_available": true,
+        "reason": "Low correctness: answer details diverge from reference (semantic: 0.88, F1: 0.52).",
+        "metadata": {
+          "semantic_similarity": 0.8782,
+          "factual_f1": 0.5152
+        }
+      },
+      "average_score": 0.8252,
+      "passed": true,
+      "failure_reasons": [],
+      "latency_seconds": 1.92
+    },
+    {
+      "test_id": "eval-004",
+      "question": "Under which constitutional article is the Finance Bill defined as a Money Bill?",
+      "financial_year": "2026-27",
+      "question_type": "factual",
+      "is_sufficient": true,
+      "generated_answer": "The Finance Bill is defined as a Money Bill under **Article 110** of the Constitution of India. Specifically, the presentation of the Finance Bill fulfills the requirement of Article 110(1)(a) of the Constitution, which details the imposition, abolition, remission, alteration, or regulation of taxes proposed in the Budget.",
+      "reference_answer": "The Finance Bill is introduced in Lok Sabha at the time of presentation of the Annual Financial Statement to give effect to the Government's financial proposals, and is a Money Bill as defined under Article 110 of the Constitution.",
+      "retrieved_contexts": [
+        "the latter are also included in the Demand presented for that service \nbut the ‘voted’ and ‘charged’ provisions are shown separately in that Demand.\nC.       Finance Bill\n\t\nAt the time of presentation of the Annual Financial Statement before the Parliament, \na Finance Bill is…",
+        "Bill is a Money Bill as defined under the Article 110 of \nthe Constitution. \nD.       Fiscal Policy Statements mandated under FRBM Act, 2003\ni.         Macro-Economic Framework Statement\n\t\nThe Macro-Economic Framework Statement is presented to Parliament under \nSection 3 of the…",
+        "paid under sub-section (5) of \nsection 28, on determination under sub-section (6) \nthereof, shall be deemed to be a charge for non-payment \nof duty. \n(iv) \nSub-section (2) of section 28J is being amended so as to \nprovide that advance ruling under sub-section (1) of that…",
+        "the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution. All revenues received by the Government, loans raised by it, and also \nreceipts from recoveries of loans granted by it, together…",
+        "of expenditure in the Demands for Grants are shown according to the \naccounting classification referred to under Article 150 of the Constitution.\n•\t\nThe Annual Financial Statement shows, certain disbursements distinctly, \nwhich are charged on the Consolidated Fund of India. The…"
+      ],
+      "reference_contexts": [
+        "Finance Bill: At the time of presentation of the Annual Financial Statement before the Parliament, a Finance Bill is also presented in fulfillment of the requirement of Article 110 (1)(a) of the Constitution, detailing the imposition, abolition, remission, alteration or regulation of taxes proposed in the Budget. The Finance Bill is a Money Bill as defined under the Article 110 of the Constitution."
+      ],
+      "retrieved_sources": [
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 5",
+          "page_number": 5,
+          "excerpt": "the latter are also included in the Demand presented for that service \nbut the ‘voted’ and ‘charged’ provisions are shown separately in that Demand.\nC.       Finance Bill\n\t\nAt the time of presentation of the Annual Financial Statement before the Parliament, \na Finance Bill is…",
+          "text": "the latter are also included in the Demand presented for that service \nbut the ‘voted’ and ‘charged’ provisions are shown separately in that Demand.\nC.       Finance Bill\n\t\nAt the time of presentation of the Annual Financial Statement before the Parliament, \na Finance Bill is also presented in fulfilment of the requirement of Article 110(1)(a) of the \nConstitution, detailing the imposition, abolition, remission, alteration or regulation of taxes \nproposed in the Budget. It also contains other provisions relating to Budget that could be \nclassified as Money Bill. A Finance Bill is a Money Bill as defined under the Article 110 of \nthe Constitution. \nD.       Fiscal Policy Statements mandated under FRBM Act, 2003\ni.",
+          "chunk_id": "key-2026-27-c0018",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.7452
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 5",
+          "page_number": 5,
+          "excerpt": "Bill is a Money Bill as defined under the Article 110 of \nthe Constitution. \nD.       Fiscal Policy Statements mandated under FRBM Act, 2003\ni.         Macro-Economic Framework Statement\n\t\nThe Macro-Economic Framework Statement is presented to Parliament under \nSection 3 of the…",
+          "text": "Bill is a Money Bill as defined under the Article 110 of \nthe Constitution. \nD.       Fiscal Policy Statements mandated under FRBM Act, 2003\ni.         Macro-Economic Framework Statement\n\t\nThe Macro-Economic Framework Statement is presented to Parliament under \nSection 3 of the Fiscal Responsibility and Budget Management Act, 2003 \nand the rules made thereunder. It contains an assessment of the growth \nprospects of the economy along with the statement of underlying assumptions. \nIt also contains an assessment regarding the GDP growth rate, the domestic",
+          "chunk_id": "key-2026-27-c0019",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6542
+        },
+        {
+          "doc": "Union Budget Speech 2026-27",
+          "year": "2026-27",
+          "page": "Page 54",
+          "page_number": 54,
+          "excerpt": "paid under sub-section (5) of \nsection 28, on determination under sub-section (6) \nthereof, shall be deemed to be a charge for non-payment \nof duty. \n(iv) \nSub-section (2) of section 28J is being amended so as to \nprovide that advance ruling under sub-section (1) of that…",
+          "text": "paid under sub-section (5) of \nsection 28, on determination under sub-section (6) \nthereof, shall be deemed to be a charge for non-payment \nof duty. \n(iv) \nSub-section (2) of section 28J is being amended so as to \nprovide that advance ruling under sub-section (1) of that \nsection shall remain valid for a period of five years or till \nthere is a change in law or facts on the basis of which the \nadvance ruling has been pronounced, whichever is \nearlier.  \n(v) \nThe proviso to the said sub-section is also being \nsubstituted so as to provide that in respect of any \nadvance ruling in force on the date on which the Finance \nBill, 2026 receives the assent of the President, the \nAuthority shall, upon a request by the applicant, extend \nthe validity of the ruling for five years from the date of \nthe ruling.",
+          "chunk_id": "bs-2026-27-c0146",
+          "document_id": "bs-2026-27",
+          "doc_type": "budget_speech",
+          "similarity_score": 0.4955
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 3",
+          "page_number": 3,
+          "excerpt": "the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution. All revenues received by the Government, loans raised by it, and also \nreceipts from recoveries of loans granted by it, together…",
+          "text": "the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution. All revenues received by the Government, loans raised by it, and also \nreceipts from recoveries of loans granted by it, together form the Consolidated \nFund of India. All expenditure of the Government is incurred from the Consolidated \nFund of India, and no amount can be drawn from the Consolidated Fund without \ndue authorization from the Parliament.\nii.\t Article 267 of the Constitution authorizes the existence of a Contingency Fund \nof India, which is an imprest placed at the disposal of the President of India to \nfacilitate meeting of urgent unforeseen expenditure by the Government, pending \nauthorization from the Parliament.",
+          "chunk_id": "key-2026-27-c0006",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.4908
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 4",
+          "page_number": 4,
+          "excerpt": "of expenditure in the Demands for Grants are shown according to the \naccounting classification referred to under Article 150 of the Constitution.\n•\t\nThe Annual Financial Statement shows, certain disbursements distinctly, \nwhich are charged on the Consolidated Fund of India. The…",
+          "text": "of expenditure in the Demands for Grants are shown according to the \naccounting classification referred to under Article 150 of the Constitution.\n•\t\nThe Annual Financial Statement shows, certain disbursements distinctly, \nwhich are charged on the Consolidated Fund of India. The Constitution of \nIndia mandates that items of expenditure such as emoluments of the President \nand other expenditure relating to his office, salaries and allowances of the \nChairman and the Deputy Chairman of the Rajya Sabha and the Speaker and \nthe Deputy Speaker of the Lok Sabha, salaries, allowances and pensions of \nthe Judges of the Supreme Court, the Comptroller and Auditor-General of \nIndia and the Central Vigilance Commission, Interest on and repayment of \nloans raised by the Government and payments made to satisfy decrees of",
+          "chunk_id": "key-2026-27-c0013",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.4828
+        }
+      ],
+      "faithfulness": {
+        "name": "faithfulness",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "2/2 claims supported by context.",
+        "metadata": {
+          "total_claims": 2,
+          "supported_claims": 2,
+          "claims": [
+            {
+              "claim": "The Finance Bill is defined as a Money Bill under **Article 110** of the Constit...",
+              "max_similarity": 0.762,
+              "is_supported": true
+            },
+            {
+              "claim": "Specifically, the presentation of the Finance Bill fulfills the requirement of A...",
+              "max_similarity": 0.678,
+              "is_supported": true
+            }
+          ]
+        }
+      },
+      "answer_relevancy": {
+        "name": "answer_relevancy",
+        "score": 0.8578,
+        "is_available": true,
+        "reason": "High relevancy (similarity: 0.8, topic overlap: 0.83).",
+        "metadata": {
+          "semantic_similarity": 0.7969,
+          "token_overlap": 0.8333
+        }
+      },
+      "context_precision": {
+        "name": "context_precision",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "Precision@K: 2/5 chunks relevant (MAP: 1.0).",
+        "metadata": {
+          "retrieved_count": 5,
+          "relevant_count": 2,
+          "relevance_pattern": [
+            true,
+            true,
+            false,
+            false,
+            false
+          ]
+        }
+      },
+      "context_recall": {
+        "name": "context_recall",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "1/1 reference facts recalled in retrieved context.",
+        "metadata": {
+          "total_facts": 1,
+          "recalled_facts": 1
+        }
+      },
+      "answer_correctness": {
+        "name": "answer_correctness",
+        "score": 0.6234,
+        "is_available": true,
+        "reason": "Low correctness: answer details diverge from reference (semantic: 0.86, F1: 0.39).",
+        "metadata": {
+          "semantic_similarity": 0.8566,
+          "factual_f1": 0.3902
+        }
+      },
+      "average_score": 0.8962,
+      "passed": true,
+      "failure_reasons": [],
+      "latency_seconds": 1.77
+    },
+    {
+      "test_id": "eval-005",
+      "question": "Which three parts comprise the Government Accounts according to the Key to Budget Documents?",
+      "financial_year": "2026-27",
+      "question_type": "factual",
+      "is_sufficient": true,
+      "generated_answer": "According to the Key to Budget Documents for 2026-27, the Government Accounts are kept under three parts:\n\n1. The Consolidated Fund of India\n2. The Contingency Fund of India\n3. The Public Account of India",
+      "reference_answer": "Government Accounts are kept in three parts: (i) The Consolidated Fund of India, (ii) The Contingency Fund of India, and (iii) The Public Account of India.",
+      "retrieved_contexts": [
+        "understanding of the major features of the Budget, \ncertain other explanatory documents are presented. These are briefly summarized below:\nE.        Expenditure Budget\n\t\nThe provisions made for a scheme or a programme may be spread over several \nMajor Heads in the Revenue and…",
+        "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the…",
+        "expenditure details and budget estimates regarding Autonomous Bodies \nand (ii) the details of certain major Reserve funds in the Public Account etc.\niii.\t Scheme expenditure forms a sizeable proportion of the total expenditure of the \nCentral Government. Expenditure Profile…",
+        "KEY TO BUDGET DOCUMENTS\nBUDGET 2026-2027\n1.\t\nThe list of Budget documents presented to the Parliament, besides the Finance \nMinister’s Budget Speech, is given below:\nA.\t\nAnnual Financial Statement (AFS)\nB.\t\nDemands for Grants (DG)\nC.\t\nFinance Bill\nD.\t\nFiscal Policy Statements…",
+        "that are proposed by the Central Government (This was earlier \ncalled ‘Statement of Revenue Foregone’ and brought out as a separate statement).  The \nstatement is given as an annexure to the Receipt Budget from Budget 2016-17 onwards. \nThis document also shows liabilities of the…"
+      ],
+      "reference_contexts": [
+        "shown under three parts in which Government Accounts are kept viz., (i) The Consolidated Fund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India."
+      ],
+      "retrieved_sources": [
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 6",
+          "page_number": 6,
+          "excerpt": "understanding of the major features of the Budget, \ncertain other explanatory documents are presented. These are briefly summarized below:\nE.        Expenditure Budget\n\t\nThe provisions made for a scheme or a programme may be spread over several \nMajor Heads in the Revenue and…",
+          "text": "understanding of the major features of the Budget, \ncertain other explanatory documents are presented. These are briefly summarized below:\nE.        Expenditure Budget\n\t\nThe provisions made for a scheme or a programme may be spread over several \nMajor Heads in the Revenue and Capital sections in Demand for Grants. In the Expenditure \nBudget, the estimates made for a scheme/programme are brought together and shown on a \nnet basis on Revenue and Capital heads at one place. Expenditure of individual Ministries/\nDepartments are classified under 2 broad Umbrellas (i) Centre’s Expenditures and (ii) \nTransfers to States/ Union Territories (UTs). Under the Umbrella of Centre’s Expenditure \nthere are 3 sub-classifications (a) Establishment expenditure of the Centre (b) Central",
+          "chunk_id": "key-2026-27-c0022",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6535
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 3",
+          "page_number": 3,
+          "excerpt": "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the…",
+          "text": "10\nshown under three parts in which Government Accounts are kept viz., (i) The Consolidated \nFund of India, (ii) The Contingency Fund of India and (iii) The Public Account of India. The \nAnnual Financial Statement distinguishes the expenditure on revenue account from the \nexpenditure on other accounts, as mandated in the Constitution of India. The Revenue \nand the Capital sections together make the Union Budget. The estimates of receipts and \nexpenditure included in the Annual Financial Statement are net of refunds and recoveries, \nrespectively.\n\t\nThe significance of the Consolidated Fund, the Contingency Fund and the Public \nAccount as well as the distinguishing features of the Revenue and the Capital portions are \nbriefly given below:\ni.\t The Consolidated Fund of India (CFI) draws its existence from Article 266 of the \nConstitution.",
+          "chunk_id": "key-2026-27-c0005",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6461
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 7",
+          "page_number": 7,
+          "excerpt": "expenditure details and budget estimates regarding Autonomous Bodies \nand (ii) the details of certain major Reserve funds in the Public Account etc.\niii.\t Scheme expenditure forms a sizeable proportion of the total expenditure of the \nCentral Government. Expenditure Profile…",
+          "text": "expenditure details and budget estimates regarding Autonomous Bodies \nand (ii) the details of certain major Reserve funds in the Public Account etc.\niii.\t Scheme expenditure forms a sizeable proportion of the total expenditure of the \nCentral Government. Expenditure Profile gives the total provisions for each of \nthe Ministries / Departments grouped under the different umbrellas. Statements \nshowing externally aided projects are also included in the document.",
+          "chunk_id": "key-2026-27-c0029",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6312
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 2",
+          "page_number": 2,
+          "excerpt": "KEY TO BUDGET DOCUMENTS\nBUDGET 2026-2027\n1.\t\nThe list of Budget documents presented to the Parliament, besides the Finance \nMinister’s Budget Speech, is given below:\nA.\t\nAnnual Financial Statement (AFS)\nB.\t\nDemands for Grants (DG)\nC.\t\nFinance Bill\nD.\t\nFiscal Policy Statements…",
+          "text": "KEY TO BUDGET DOCUMENTS\nBUDGET 2026-2027\n1.\t\nThe list of Budget documents presented to the Parliament, besides the Finance \nMinister’s Budget Speech, is given below:\nA.\t\nAnnual Financial Statement (AFS)\nB.\t\nDemands for Grants (DG)\nC.\t\nFinance Bill\nD.\t\nFiscal Policy Statements mandated under Fiscal Responsibility and Budget \nManagement (FRBM) Act, 2003 \ni.\t\nMacro-Economic Framework Statement\nii.\t\nMedium-Term Fiscal Policy cum Fiscal Policy Strategy Statement\nE.\t\nExpenditure Budget\nF.\t\nReceipt Budget\nG.\t\nExpenditure Profile\nH.\t\nBudget at a Glance\nI.\t\nMemorandum Explaining the Provisions in the Finance Bill\nJ.\t\nOutput Outcome Monitoring Framework\nK.\t\nKey Features of Budget 2026-27\nL.\t\nImplementation of Budget Announcements 2025-26\n\t\nThe documents shown at Serial Nos.",
+          "chunk_id": "key-2026-27-c0002",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6162
+        },
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 7",
+          "page_number": 7,
+          "excerpt": "that are proposed by the Central Government (This was earlier \ncalled ‘Statement of Revenue Foregone’ and brought out as a separate statement).  The \nstatement is given as an annexure to the Receipt Budget from Budget 2016-17 onwards. \nThis document also shows liabilities of the…",
+          "text": "that are proposed by the Central Government (This was earlier \ncalled ‘Statement of Revenue Foregone’ and brought out as a separate statement).  The \nstatement is given as an annexure to the Receipt Budget from Budget 2016-17 onwards. \nThis document also shows liabilities of the Government including those on account of \nsecurities (bonds) issued in lieu of oil and fertilizer subsidies in the past.\nG.       Expenditure Profile\ni.\t This document was earlier titled Expenditure Budget - Vol-I. It has been recast \nin line with the decision on Plan-Non Plan merger. It gives an aggregation of \nvarious types of expenditure and certain other items across demands. A brief \ndescription of the details included in the Expenditure Profile are given below:\nii.\t Under the present accounting and budgetary procedures, certain classes of",
+          "chunk_id": "key-2026-27-c0026",
+          "document_id": "key-2026-27",
+          "doc_type": "key_to_budget",
+          "similarity_score": 0.6121
+        }
+      ],
+      "faithfulness": {
+        "name": "faithfulness",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "4/4 claims supported by context.",
+        "metadata": {
+          "total_claims": 4,
+          "supported_claims": 4,
+          "claims": [
+            {
+              "claim": "According to the Key to Budget Documents for 2026-27, the Government Accounts ar...",
+              "max_similarity": 0.639,
+              "is_supported": true
+            },
+            {
+              "claim": "The Consolidated Fund of India",
+              "max_similarity": 0.668,
+              "is_supported": true
+            },
+            {
+              "claim": "The Contingency Fund of India",
+              "max_similarity": 0.622,
+              "is_supported": true
+            },
+            {
+              "claim": "The Public Account of India",
+              "max_similarity": 0.632,
+              "is_supported": true
+            }
+          ]
+        }
+      },
+      "answer_relevancy": {
+        "name": "answer_relevancy",
+        "score": 0.8359,
+        "is_available": true,
+        "reason": "High relevancy (similarity: 0.77, topic overlap: 0.89).",
+        "metadata": {
+          "semantic_similarity": 0.7656,
+          "token_overlap": 0.8889
+        }
+      },
+      "context_precision": {
+        "name": "context_precision",
+        "score": 0.5833,
+        "is_available": true,
+        "reason": "Precision@K: 2/5 chunks relevant (MAP: 0.5833).",
+        "metadata": {
+          "retrieved_count": 5,
+          "relevant_count": 2,
+          "relevance_pattern": [
+            false,
+            true,
+            true,
+            false,
+            false
+          ]
+        }
+      },
+      "context_recall": {
+        "name": "context_recall",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "1/1 reference facts recalled in retrieved context.",
+        "metadata": {
+          "total_facts": 1,
+          "recalled_facts": 1
+        }
+      },
+      "answer_correctness": {
+        "name": "answer_correctness",
+        "score": 0.7881,
+        "is_available": true,
+        "reason": "Correctness: 0.7881 (semantic: 0.89, factual F1: 0.69).",
+        "metadata": {
+          "semantic_similarity": 0.8887,
+          "factual_f1": 0.6875
+        }
+      },
+      "average_score": 0.8415,
+      "passed": true,
+      "failure_reasons": [],
+      "latency_seconds": 1.41
+    }
+  ],
+  "options": {
+    "sample_size": 5,
+    "question_types": null,
+    "financial_year": null,
+    "test_ids": null,
+    "top_k": 5,
+    "pass_threshold": 0.65,
+    "use_llm_evaluator": false,
+    "mock_chat_generation": false
+  }
+}

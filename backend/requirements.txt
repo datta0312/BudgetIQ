@@ -7,3 +7,13 @@ sentence-transformers>=3.0.0
 chromadb>=0.5.0
 python-dotenv>=1.0.0
 groq>=0.11.0
+# Cross-Encoder reranking (included in sentence-transformers; torch is a transitive dependency)
+torch>=2.0.0
+# AI Evaluation framework (Ragas)
+ragas>=0.1.0
+datasets>=2.0.0
+# Response Caching (Redis support with in-memory TTL fallback)
+redis>=5.0.0
+# Image understanding and processing (PNG, JPG, JPEG validation)
+pillow>=10.0.0
+python-multipart>=0.0.9

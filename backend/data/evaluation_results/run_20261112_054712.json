@@ -1,0 +1,338 @@
+{
+  "run_id": "run_20261112_054712",
+  "timestamp": "2026-11-12T05:47:13.885392+00:00",
+  "status": "completed",
+  "total_evaluated": 3,
+  "passed_count": 2,
+  "failed_count": 1,
+  "pass_rate_percentage": 66.7,
+  "total_duration_seconds": 1.37,
+  "summary": {
+    "faithfulness": 0.6667,
+    "answer_relevancy": 0.8141,
+    "context_precision": 1.0,
+    "context_recall": 1.0,
+    "answer_correctness": 1.0
+  },
+  "metric_explanations": {
+    "faithfulness": "Measures whether claims in the generated answer are grounded in the retrieved document context. A high score (>= 0.70) indicates answers are factually supported without hallucination.",
+    "answer_relevancy": "Measures whether the generated answer directly addresses the user's question. Penalizes redundant, tangential, or evasive responses.",
+    "context_precision": "Measures whether the relevant chunks are ranked higher in the retrieved context (Mean Average Precision). A high score indicates the most informative chunks are prioritized at top ranks.",
+    "context_recall": "Measures whether the retrieved context contains all the key facts present in the reference answer. A high score indicates complete information retrieval without omissions.",
+    "answer_correctness": "Measures the factual accuracy and semantic similarity of the generated answer compared to ground truth. Evaluates numeric accuracy, scheme names, and conceptual alignment."
+  },
+  "breakdown_by_question_type": {
+    "factual": {
+      "total": 3,
+      "passed": 2,
+      "failed": 1,
+      "pass_rate_percentage": 66.7,
+      "average_score": 0.8962
+    }
+  },
+  "failures": [
+    {
+      "test_id": "eval-001",
+      "question": "Which article of the Constitution mandates the presentation of the Annual Financial Statement (Union Budget)?",
+      "question_type": "factual",
+      "financial_year": "2026-27",
+      "average_score": 0.7627,
+      "failure_reasons": [
+        "Low Faithfulness (0.0): Low grounding: only 0/1 claims verified in context."
+      ],
+      "scores": {
+        "faithfulness": 0.0,
+        "answer_relevancy": 0.8133,
+        "context_precision": 1.0,
+        "context_recall": 1.0,
+        "answer_correctness": 1.0
+      }
+    }
+  ],
+  "test_results": [
+    {
+      "test_id": "eval-001",
+      "question": "Which article of the Constitution mandates the presentation of the Annual Financial Statement (Union Budget)?",
+      "financial_year": "2026-27",
+      "question_type": "factual",
+      "is_sufficient": true,
+      "generated_answer": "Under Article 112 of the Constitution of India, the Annual Financial Statement (commonly known as the Union Budget) must be laid before both Houses of Parliament for each financial year, stating the estimated receipts and expenditure of the Government of India.",
+      "reference_answer": "Under Article 112 of the Constitution of India, the Annual Financial Statement (commonly known as the Union Budget) must be laid before both Houses of Parliament for each financial year, stating the estimated receipts and expenditure of the Government of India.",
+      "retrieved_contexts": [
+        "The documents shown at Serial Nos. A, B, and C are mandated by Articles 112, 113(2) and 110(a) of the Constitution respectively. 2.1 A brief description of the Budget documents is given below: A. Annual Financial Statement (AFS) Article 112 of the Constitution mandates that for e…"
+      ],
+      "reference_contexts": [
+        "The documents shown at Serial Nos. A, B, and C are mandated by Articles 112, 113(2) and 110(a) of the Constitution respectively. 2.1 A brief description of the Budget documents is given below: A. Annual Financial Statement (AFS) Article 112 of the Constitution mandates that for every financial year, the President shall cause to be laid before both the Houses of Parliament, the 'Annual Financial Statement'."
+      ],
+      "retrieved_sources": [
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 2",
+          "page_number": 2,
+          "excerpt": "The documents shown at Serial Nos. A, B, and C are mandated by Articles 112, 113(2) and 110(a) of the Constitution respectively. 2.1 A brief description of the Budget documents is given below: A. Annual Financial Statement (AFS) Article 112 of the Constitution mandates that for e…",
+          "similarity_score": 0.88
+        }
+      ],
+      "faithfulness": {
+        "name": "faithfulness",
+        "score": 0.0,
+        "is_available": true,
+        "reason": "Low grounding: only 0/1 claims verified in context.",
+        "metadata": {
+          "total_claims": 1,
+          "supported_claims": 0,
+          "claims": [
+            {
+              "claim": "Under Article 112 of the Constitution of India, the Annual Financial Statement (...",
+              "max_similarity": 0.635,
+              "is_supported": false
+            }
+          ]
+        }
+      },
+      "answer_relevancy": {
+        "name": "answer_relevancy",
+        "score": 0.8133,
+        "is_available": true,
+        "reason": "High relevancy (similarity: 0.73, topic overlap: 0.78).",
+        "metadata": {
+          "semantic_similarity": 0.7333,
+          "token_overlap": 0.7778
+        }
+      },
+      "context_precision": {
+        "name": "context_precision",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "Precision@K: 1/1 chunks relevant (MAP: 1.0).",
+        "metadata": {
+          "retrieved_count": 1,
+          "relevant_count": 1,
+          "relevance_pattern": [
+            true
+          ]
+        }
+      },
+      "context_recall": {
+        "name": "context_recall",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "1/1 reference facts recalled in retrieved context.",
+        "metadata": {
+          "total_facts": 1,
+          "recalled_facts": 1
+        }
+      },
+      "answer_correctness": {
+        "name": "answer_correctness",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "Correctness: 1.0 (semantic: 1.0, factual F1: 1.0).",
+        "metadata": {
+          "semantic_similarity": 1.0,
+          "factual_f1": 1.0
+        }
+      },
+      "average_score": 0.7627,
+      "passed": false,
+      "failure_reasons": [
+        "Low Faithfulness (0.0): Low grounding: only 0/1 claims verified in context."
+      ],
+      "latency_seconds": 0.0
+    },
+    {
+      "test_id": "eval-002",
+      "question": "From which article of the Constitution does the Consolidated Fund of India draw its existence?",
+      "financial_year": "2026-27",
+      "question_type": "factual",
+      "is_sufficient": true,
+      "generated_answer": "The Consolidated Fund of India (CFI) draws its existence from Article 266 of the Constitution. All revenues received by the Government, loans raised, and recoveries of loans form the Consolidated Fund.",
+      "reference_answer": "The Consolidated Fund of India (CFI) draws its existence from Article 266 of the Constitution. All revenues received by the Government, loans raised, and recoveries of loans form the Consolidated Fund.",
+      "retrieved_contexts": [
+        "The Consolidated Fund of India (CFI) draws its existence from Article 266 of the Constitution. All revenues received by the Government, loans raised and recoveries of loans form the Consolidated Fund. All expenditure of the Government is incurred from the Consolidated Fund of Ind…"
+      ],
+      "reference_contexts": [
+        "The Consolidated Fund of India (CFI) draws its existence from Article 266 of the Constitution. All revenues received by the Government, loans raised and recoveries of loans form the Consolidated Fund. All expenditure of the Government is incurred from the Consolidated Fund of India and no amount can be withdrawn from the Fund without authorization from the Parliament."
+      ],
+      "retrieved_sources": [
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 3",
+          "page_number": 3,
+          "excerpt": "The Consolidated Fund of India (CFI) draws its existence from Article 266 of the Constitution. All revenues received by the Government, loans raised and recoveries of loans form the Consolidated Fund. All expenditure of the Government is incurred from the Consolidated Fund of Ind…",
+          "similarity_score": 0.88
+        }
+      ],
+      "faithfulness": {
+        "name": "faithfulness",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "2/2 claims supported by context.",
+        "metadata": {
+          "total_claims": 2,
+          "supported_claims": 2,
+          "claims": [
+            {
+              "claim": "The Consolidated Fund of India (CFI) draws its existence from Article 266 of the...",
+              "max_similarity": 0.917,
+              "is_supported": true
+            },
+            {
+              "claim": "All revenues received by the Government, loans raised, and recoveries of loans f...",
+              "max_similarity": 0.57,
+              "is_supported": true
+            }
+          ]
+        }
+      },
+      "answer_relevancy": {
+        "name": "answer_relevancy",
+        "score": 0.8258,
+        "is_available": true,
+        "reason": "High relevancy (similarity: 0.75, topic overlap: 0.78).",
+        "metadata": {
+          "semantic_similarity": 0.7511,
+          "token_overlap": 0.7778
+        }
+      },
+      "context_precision": {
+        "name": "context_precision",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "Precision@K: 1/1 chunks relevant (MAP: 1.0).",
+        "metadata": {
+          "retrieved_count": 1,
+          "relevant_count": 1,
+          "relevance_pattern": [
+            true
+          ]
+        }
+      },
+      "context_recall": {
+        "name": "context_recall",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "1/1 reference facts recalled in retrieved context.",
+        "metadata": {
+          "total_facts": 1,
+          "recalled_facts": 1
+        }
+      },
+      "answer_correctness": {
+        "name": "answer_correctness",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "Correctness: 1.0 (semantic: 1.0, factual F1: 1.0).",
+        "metadata": {
+          "semantic_similarity": 1.0,
+          "factual_f1": 1.0
+        }
+      },
+      "average_score": 0.9652,
+      "passed": true,
+      "failure_reasons": [],
+      "latency_seconds": 0.0
+    },
+    {
+      "test_id": "eval-003",
+      "question": "What is the purpose of the Contingency Fund of India and under whose disposal is it kept?",
+      "financial_year": "2026-27",
+      "question_type": "factual",
+      "is_sufficient": true,
+      "generated_answer": "The Contingency Fund of India is an imprest placed at the disposal of the President of India to facilitate meeting urgent unforeseen expenditure by the Government, pending authorization from Parliament under Article 267 of the Constitution.",
+      "reference_answer": "The Contingency Fund of India is an imprest placed at the disposal of the President of India to facilitate meeting urgent unforeseen expenditure by the Government, pending authorization from Parliament under Article 267 of the Constitution.",
+      "retrieved_contexts": [
+        "The Contingency Fund of India is an imprest placed at the disposal of the President of India to facilitate meeting of urgent unforeseen expenditure by the Government, pending authorization from the Parliament. Parliamentary approval for such unforeseen expenditure is obtained, ex…"
+      ],
+      "reference_contexts": [
+        "The Contingency Fund of India is an imprest placed at the disposal of the President of India to facilitate meeting of urgent unforeseen expenditure by the Government, pending authorization from the Parliament. Parliamentary approval for such unforeseen expenditure is obtained, ex-post-facto, and an equivalent amount is drawn from the Consolidated Fund to recoup the Contingency Fund."
+      ],
+      "retrieved_sources": [
+        {
+          "doc": "Key to Budget Documents 2026-27",
+          "year": "2026-27",
+          "page": "Page 3",
+          "page_number": 3,
+          "excerpt": "The Contingency Fund of India is an imprest placed at the disposal of the President of India to facilitate meeting of urgent unforeseen expenditure by the Government, pending authorization from the Parliament. Parliamentary approval for such unforeseen expenditure is obtained, ex…",
+          "similarity_score": 0.88
+        }
+      ],
+      "faithfulness": {
+        "name": "faithfulness",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "1/1 claims supported by context.",
+        "metadata": {
+          "total_claims": 1,
+          "supported_claims": 1,
+          "claims": [
+            {
+              "claim": "The Contingency Fund of India is an imprest placed at the disposal of the Presid...",
+              "max_similarity": 0.953,
+              "is_supported": true
+            }
+          ]
+        }
+      },
+      "answer_relevancy": {
+        "name": "answer_relevancy",
+        "score": 0.8033,
+        "is_available": true,
+        "reason": "High relevancy (similarity: 0.83, topic overlap: 0.5).",
+        "metadata": {
+          "semantic_similarity": 0.8261,
+          "token_overlap": 0.5
+        }
+      },
+      "context_precision": {
+        "name": "context_precision",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "Precision@K: 1/1 chunks relevant (MAP: 1.0).",
+        "metadata": {
+          "retrieved_count": 1,
+          "relevant_count": 1,
+          "relevance_pattern": [
+            true
+          ]
+        }
+      },
+      "context_recall": {
+        "name": "context_recall",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "1/1 reference facts recalled in retrieved context.",
+        "metadata": {
+          "total_facts": 1,
+          "recalled_facts": 1
+        }
+      },
+      "answer_correctness": {
+        "name": "answer_correctness",
+        "score": 1.0,
+        "is_available": true,
+        "reason": "Correctness: 1.0 (semantic: 1.0, factual F1: 1.0).",
+        "metadata": {
+          "semantic_similarity": 1.0,
+          "factual_f1": 1.0
+        }
+      },
+      "average_score": 0.9607,
+      "passed": true,
+      "failure_reasons": [],
+      "latency_seconds": 0.0
+    }
+  ],
+  "options": {
+    "sample_size": 3,
+    "question_types": null,
+    "financial_year": null,
+    "test_ids": null,
+    "top_k": 5,
+    "pass_threshold": 0.65,
+    "use_llm_evaluator": false,
+    "mock_chat_generation": true
+  }
+}

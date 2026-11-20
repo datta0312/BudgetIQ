@@ -44,6 +44,7 @@ export function groupSources(sources) {
         pages: new Set(),
         excerpts: [],
         maxSimilarity: item.similarity_score != null ? item.similarity_score : null,
+        maxCrossEncoderScore: item.cross_encoder_score != null ? item.cross_encoder_score : null,
       });
     }
 
@@ -85,6 +86,13 @@ export function groupSources(sources) {
         group.maxSimilarity = item.similarity_score;
       }
     }
+
+    // Track highest cross-encoder score
+    if (item.cross_encoder_score != null) {
+      if (group.maxCrossEncoderScore == null || item.cross_encoder_score > group.maxCrossEncoderScore) {
+        group.maxCrossEncoderScore = item.cross_encoder_score;
+      }
+    }
   }
 
   // Format grouped sources with sorted, deduplicated page labels
@@ -112,6 +120,7 @@ export function groupSources(sources) {
       citationTitle,
       excerpts: g.excerpts,
       similarity_score: g.maxSimilarity,
+      cross_encoder_score: g.maxCrossEncoderScore,
     };
   });
 }

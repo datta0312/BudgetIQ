@@ -1,0 +1,162 @@
+"""Multimodal Vision Service for BudgetIQ.
+
+Provides:
+- Deep structured extraction of tables, numerical allocations, and charts using Qwen2.5-VL (qwen/qwen3.8-27b on Groq).
+- Multi-turn conversational question answering with persistent image grounding and dialogue memory.
+- Optional hybrid grounding: blends visible image tables with official Union Budget PDF context where queries reference both.
+"""
+
+import os
+import re
+import time
+import logging
+from typing import Dict, Any, List, Optional
+from dotenv import load_dotenv
+
+from vision.config import VisionConfig
+
+logger = logging.getLogger("budgetiq.vision.service")
+
+
+VISION_SYSTEM_INSTRUCTION = (
+    "You are BudgetIQ Vision, an Indian Union Budget financial analysis and document vision assistant.\n"
+    "You answer questions based on the provided financial document image, structured table extraction, "
+    "and prior dialogue history.\n"
+    "Strict Guidelines:\n"
+    "1. Ground all factual and financial claims strictly on the visible content of the image.\n"
+    "2. Transcribe and verify all numbers, allocations, figures, and percentages exactly as shown. Do not invent or extrapolate unlisted numbers.\n"
+    "3. If a specific figure, category, or detail is not visible or legible in the image, explicitly state that it cannot be determined from the image.\n"
+    "4. When comparing categories or calculating percentages/growth, clearly show your arithmetic step-by-step.\n"
+    "5. Accurately preserve units (e.g. ₹ Crore, Lakhs, percentage %, FY 2026-27).\n"
+    "6. If official Union Budget document citations are also provided, clearly distinguish facts visible in the uploaded image from facts cited from official government PDFs.\n"
+    "7. Do NOT output a 'Source:' or 'Sources:' citation line or raw internal chunk IDs."
+)
+
+EXTRACTION_SYSTEM_INSTRUCTION = (
+    "You are a precision document extraction engine specialized in Indian Union Budget documents, financial tables, charts, and infographics.\n"
+    "Extract all information visible in this image into a comprehensive, highly organized markdown summary:\n"
+    "1. Document Title & Header: Identify the document name, ministry, department, and financial year.\n"
+    "2. Tabular Data: Transcribe any visible tables into exact markdown tables with correct row and column headers.\n"
+    "3. Financial Numbers & Units: Extract every numerical allocation, estimate (BE/RE/Actuals), and unit (₹ Crore, Lakh, etc.).\n"
+    "4. Charts & Trends: Describe any bar charts, pie charts, legends, percentages, or growth trends.\n"
+    "5. Footnotes & Notes: Transcribe small print, explanatory notes, and asterisks.\n"
+    "Do not summarize away numbers. Retain all granular data."
+)
+
+
+def get_groq_vision_client():
+    """Create and return a configured Groq client."""
+    from groq import Groq
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GROQ_API_KEY is not configured in backend/.env")
+    return Groq(api_key=api_key, timeout=45.0)
+
+
+class VisionService:
+    """Singleton service for multimodal image analysis and conversational answering."""
+
+    _instance: Optional["VisionService"] = None
+
+    @classmethod
+    def get_instance(cls) -> "VisionService":
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+
+    def extract_structured_analysis(self, image_data_url: str) -> str:
+        """Call Groq vision model to produce a detailed markdown extraction of the image."""
+        client = get_groq_vision_client()
+        model_name = VisionConfig.GROQ_VISION_MODEL
+
+        try:
+            logger.info(f"Extracting structured table/chart data with vision model '{model_name}'...")
+            completion = client.chat.completions.create(
+                model=model_name,
+                messages=[
+                    {"role": "system", "content": EXTRACTION_SYSTEM_INSTRUCTION},
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": "Please provide an exhaustive extraction of all text, tables, and numerical allocations in this image."},
+                            {"type": "image_url", "image_url": {"url": image_data_url}},
+                        ],
+                    },
+                ],
+                temperature=0.1,
+                max_tokens=1024,
+            )
+            analysis = (completion.choices[0].message.content or "").strip()
+            return analysis or "No structured data could be extracted from this image."
+        except Exception as e:
+            logger.error(f"Structured vision extraction failed: {e}")
+            raise RuntimeError(f"Vision model extraction failed: {str(e)}") from e
+
+    def answer_multiturn_query(
+        self,
+        question: str,
+        image_context: Dict[str, Any],
+        dialogue_turns: Optional[List[Dict[str, Any]]] = None,
+        rag_sources: Optional[List[Dict[str, Any]]] = None,
+    ) -> str:
+        """Answer a question in an ongoing image conversation using image + history + prompt."""
+        client = get_groq_vision_client()
+        model_name = VisionConfig.GROQ_VISION_MODEL
+        turns = dialogue_turns or []
+
+        # Build message history
+        messages: List[Dict[str, Any]] = [
+            {"role": "system", "content": VISION_SYSTEM_INSTRUCTION}
+        ]
+
+        # Append previous multi-turn conversation dialogue
+        for turn in turns[-6:]:  # Keep recent history for context
+            messages.append({"role": "user", "content": turn["question"]})
+            messages.append({"role": "assistant", "content": turn["answer"]})
+
+        # Build augmented prompt text
+        prompt_parts = [
+            f"User Question: {question}\n",
+            f"--- Structured Table/Data Extraction from Uploaded Image ---\n{image_context.get('structured_analysis', '')}\n",
+        ]
+
+        if rag_sources:
+            doc_context_blocks = []
+            for idx, s in enumerate(rag_sources[:4], 1):
+                doc_title = s.get("doc", "Budget Document")
+                page = s.get("page", "")
+                text = s.get("text", s.get("excerpt", ""))
+                doc_context_blocks.append(f"[{idx}] {doc_title} ({page}): {text}")
+            prompt_parts.append(
+                "--- Related Official Union Budget PDF Excerpts ---\n"
+                + "\n\n".join(doc_context_blocks)
+                + "\n(Use this only if the user query asks to compare with official budget records.)\n"
+            )
+
+        prompt_text = "\n".join(prompt_parts)
+
+        # Current user turn passes both prompt text and the original image data URL
+        messages.append({
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt_text},
+                {"type": "image_url", "image_url": {"url": image_context["data_url"]}},
+            ],
+        })
+
+        try:
+            logger.info(f"Generating vision answer for '{question[:40]}...' using '{model_name}'")
+            completion = client.chat.completions.create(
+                model=model_name,
+                messages=messages,
+                temperature=0.2,
+                max_tokens=800,
+            )
+            raw_answer = (completion.choices[0].message.content or "").strip()
+            # Clean accidental raw chunk ID mentions
+            cleaned = re.sub(r'\(?\b[Cc]hunk\s*ID:\s*[a-zA-Z0-9_\-]+\)?', '', raw_answer)
+            cleaned = re.sub(r'\b(?:bs|bag|key|rec|fb|afs)-\d{4}-\d{2}-c\d{4}\b', '', cleaned, flags=re.IGNORECASE)
+            return cleaned.strip() or "I was unable to answer based on the provided image."
+        except Exception as e:
+            logger.error(f"Vision answer generation failed: {e}")
+            raise RuntimeError(f"Failed to generate vision answer: {str(e)}") from e

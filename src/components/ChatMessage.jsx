@@ -31,7 +31,15 @@ export default function ChatMessage({ message, sourcesVisible, feedback, onFeedb
     return (
       <div className="message-row user-row message-enter">
         <div className="user-message">
-          {message.text}
+          {message.imageUrl && (
+            <img
+              src={message.imageUrl}
+              alt="Uploaded"
+              className="chat-message-image"
+              onClick={() => window.open(message.imageUrl, '_blank')}
+            />
+          )}
+          {message.text && <div>{message.text}</div>}
           <div className="message-time">{message.time}</div>
         </div>
         <div className="user-avatar">
@@ -53,6 +61,9 @@ export default function ChatMessage({ message, sourcesVisible, feedback, onFeedb
       <div className="assistant-message">
         <div className="assistant-message-head">
           <strong>{displayTitle}</strong>
+          {message.has_image_context && (
+            <span className="image-context-pill">📷 Image Context</span>
+          )}
           <span>{message.time}</span>
         </div>
 
