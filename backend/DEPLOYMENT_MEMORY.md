@@ -14,35 +14,33 @@ Dynamic `int8` quantization was exported and benchmarked alongside `fp32`, and w
 
 | Stage | Before (PyTorch) RSS / Peak (MiB) | After (ONNX FP32) RSS / Peak (MiB) | Reduction |
 | --- | ---: | ---: | ---: |
-| Before app import | 25.95 / 25.95 | 26.45 / 26.45 | Baseline |
-| Startup + `/health` | 48.36 / 48.36 | 48.04 / 48.04 | Lazy loading preserved |
-| `/vector-store/stats` (no embedding model) | 114.03 / 114.03 | 112.05 / 112.29 | Shared Chroma client |
-| Embedding + FY-filtered search | 551.16 / 551.16 | 231.03 / 263.45 | **-58% RSS / -52% Peak** |
-| Cross-Encoder rerank (20 candidates) | 655.94 / 661.47 | 238.47 / 274.23 | **-64% RSS / -59% Peak** |
-| Native evaluation (reusing model) | 656.09 / 661.47 | 237.96 / 279.45 | **-64% RSS / -58% Peak** |
-| Repeated retrieval + reranking | 661.93 / 667.76 | 240.93 / 281.32 | **-64% RSS / -58% Peak** |
-| Full backend test suite (`118 tests`) | 695.83 / 722.97 *(109 tests)* | 164.71 / **294.39** *(118 tests)* | **-76% end RSS / -59% Peak** |
+| Before app import | 25.95 / 25.95 | 26.48 / 26.48 | Baseline |
+| Startup + `/health` | 48.36 / 48.36 | 48.50 / 48.50 | Lazy loading preserved |
+| `/vector-store/stats` (no embedding model) | 114.03 / 114.03 | 112.72 / 112.72 | Shared Chroma client |
+| Embedding + FY-filtered search | 551.16 / 551.16 | 231.45 / 264.31 | **-58% RSS / -52% Peak** |
+| Cross-Encoder rerank (20 candidates) | 655.94 / 661.47 | 240.49 / 275.41 | **-63% RSS / -58% Peak** |
+| Native evaluation (reusing model) | 656.09 / 661.47 | 239.02 / 280.54 | **-64% RSS / -58% Peak** |
+| Repeated retrieval + reranking | 661.93 / 667.76 | 241.04 / 281.80 | **-64% RSS / -58% Peak** |
+| Full backend test suite | 695.83 / 722.97 *(109 tests)* | 165.51 / **294.93** *(122 tests)* | **-76% end RSS / -59% Peak** |
 
-### 2. Linux Container (512 MiB Cgroup Limit, `python:3.13-slim`, `requirements-onnx.txt`, Torch-free)
+### 2. Linux Container (512 MiB Cgroup Limit, `--memory=512m --memory-swap=512m`, `python:3.13-slim`, `requirements-onnx.txt`, Torch-free)
 
-Measured inside a strict 512 MiB Docker container (`Dockerfile.memory`) in both ASGI (`api_bounds2.json` via `profile_api_memory.py`) and live Uvicorn HTTP (`live_peaks.json` via `profile_http_memory.py`):
+Measured inside a strict 512 MiB Docker container (`Dockerfile.memory`) after strict ONNX enforcement, lightweight evaluation subprocess dispatch, and `RERANKING_BATCH_SIZE=1`:
 
-| Stage | ASGI TestClient RSS / Cgroup Peak (MiB) | Live Uvicorn HTTP RSS / Container Peak (MiB) | Target | Status |
+| Stage | ASGI `TestClient` Peak RSS / Cgroup Peak (MiB) | Live Uvicorn HTTP RSS / Container Peak (MiB) | Target | Status |
 | --- | ---: | ---: | --- | --- |
-| Idle (`/health`) | 56.93 / 46.60 | 53.60 / 50.60 | < 150 MB | Pass |
-| Chroma stats (`/vector-store/stats`) | 126.31 / 89.74 | — | — | Pass |
-| Retrieval only (top-20 search) | 284.26 / 228.08 | — | < 350 MB | Pass |
-| Full Text RAG + Reranking (`/chat`) | 358.72* / 299.02 | 290.32 / **249.38** | < 350 / 400 MB | Pass (live HTTP 249 MiB cgroup) |
-| Cache Hit (`/chat`) | 180.00 / 299.02 | 177.93 / 249.38 | < 350 MB | Pass |
-| Image Upload + Vision Follow-up | 183.29 / 299.02 | 181.93 / 249.38 | < 400 MB | Pass |
-| Max 2048x2048 (10 MB) Image + Vision | 256.61 / 299.02 | — | < 400 MB | Pass |
-| Isolated Evaluation (`/evaluations/run`) | 219.95 / 339.36 | 181.34 / 308.57 | < 400 MB | Pass |
-| Isolated PDF Extract (`/documents/extract`) | 220.20 / 339.36 | 181.96 / 308.57 | < 400 MB | Pass |
-| 4-Way Concurrency (1x 200, 3x 503) | 358.72 / 339.36 | — | < 450 MB | Pass |
+| Idle (`/health`) | 56.86 / **46.80** | 53.60 / **50.60** | < 150 MB | Pass |
+| Chroma stats (`/vector-store/stats`) | 125.89 / **89.64** | — | — | Pass |
+| Retrieval only (top-20 search) | 281.57 / **227.64** | — | < 350 MB | Pass |
+| Full Text RAG + Reranking (`/chat`) | 303.31 / **244.25** *(repeat: 310.58 / 251.05)* | 290.32 / **249.38** | < 350 / 400 MB | Pass |
+| Cache Hit (`/chat`) | 172.49 / **244.25** | 177.93 / **249.38** | < 350 MB | Pass |
+| Image Upload + Vision Follow-up | 182.68 / **251.05** | 181.93 / **249.38** | < 400 MB | Pass |
+| Max 2048x2048 (10 MB) Image + Vision | 259.09 *(312.46 HWM)* / **255.30** | — | < 400 MB | Pass |
+| Isolated Evaluation (`/evaluations/run`) | 249.48 *(312.46 HWM)* / **360.11** | 181.34 / **308.57** | < 400 MB | Pass |
+| Isolated PDF Extract (`/documents/extract`) | 249.98 *(312.46 HWM)* / **360.11** | 181.96 / **308.57** | < 400 MB | Pass |
+| 4-Way Concurrency (`1x 200`, `3x 503`) | 379.79 *(384.65 HWM)* / **360.11** | — | < 450 MB | Pass |
 
-*\*In `profile_api_memory.py`, `TestClient` + `httpx.MockTransport` + sampling thread share the server process, raising process RSS to 358.72 MiB while Linux cgroup peak stayed at **299.02 MiB**. Under the real Uvicorn HTTP server (`live_peaks.json`), `text_rag` peaked at **290.32 MiB RSS** and **249.38 MiB container peak**.*
-
-Both `torch_imported` and `sentence_transformers_imported` were `false` in the Linux ONNX audit, and all **112 Linux container tests** passed (`backups/linux_audit/backend_tests_onnx.log`).
+Both `torch_imported` and `sentence_transformers_imported` were `false` in the Linux ONNX audit. All **122 local backend tests** (`profile_memory.py --full --tests`) and **10 frontend citation tests** plus Vite production build passed.
 
 ---
 
@@ -104,10 +102,11 @@ GROQ_MODEL=qwen/qwen3.8-27b
 GROQ_VISION_MODEL=qwen/qwen3.8-27b
 INFERENCE_BACKEND=onnx
 ONNX_VARIANT=fp32
+ALLOW_HF_RUNTIME_DOWNLOAD=false
 RERANKING_ENABLED=true
 CACHE_ENABLED=true
 EMBEDDING_BATCH_SIZE=1
-RERANKING_BATCH_SIZE=2
+RERANKING_BATCH_SIZE=1
 OMP_NUM_THREADS=1
 MKL_NUM_THREADS=1
 OPENBLAS_NUM_THREADS=1

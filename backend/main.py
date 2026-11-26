@@ -109,10 +109,12 @@ app = FastAPI(
 
 # Admit one expensive request before multipart parsing / base64 allocation.
 _work_gate = asyncio.Lock()
+_active_work_label: Optional[str] = None
 
 
 @app.middleware("http")
 async def limit_memory_concurrency(request, call_next):
+    global _active_work_label
     if request.method == "POST":
         # Bound JSON and multipart bodies, including chunked requests, before parsing.
         max_body = VisionConfig.MAX_IMAGE_SIZE_BYTES + 1024 * 1024
@@ -137,12 +139,18 @@ async def limit_memory_concurrency(request, call_next):
     if request.method != "POST" or request.url.path == "/cache/clear":
         return await call_next(request)
     if _work_gate.locked():
-        return JSONResponse(status_code=503, headers={"Retry-After": "2"},
-                            content={"detail": "Backend is processing another request. Please retry shortly."})
+        busy_reason = f" ({_active_work_label} in progress)" if _active_work_label else ""
+        return JSONResponse(
+            status_code=503,
+            headers={"Retry-After": "2"},
+            content={"detail": f"Backend is processing another request{busy_reason}. Please retry shortly."},
+        )
     async with _work_gate:
+        _active_work_label = request.url.path
         try:
             return await call_next(request)
         finally:
+            _active_work_label = None
             from local_onnx import is_onnx_backend, release_session
             if is_onnx_backend():
                 await run_in_threadpool(release_session)
@@ -208,6 +216,23 @@ async def validate_persistent_storage():
             )
 
     startup_logger.info("ChromaDB, embeddings and reranking are lazy; all features remain enabled.")
+    try:
+        from local_onnx import resolve_inference_backend, check_onnx_assets
+        backend_mode = resolve_inference_backend()
+        if backend_mode == "onnx":
+            asset_status = check_onnx_assets()
+            if asset_status["ready"]:
+                startup_logger.info(f"[OK] Validated ONNX FP32 model assets present (variant={asset_status['variant']}).")
+            else:
+                startup_logger.error(
+                    "[ERROR] INFERENCE_BACKEND=onnx selected, but ONNX assets are missing: %s. "
+                    "Run 'python prepare_onnx_deployment.py' during build.",
+                    asset_status["missing"],
+                )
+        else:
+            startup_logger.info("[INFO] Inference backend configured as 'torch'.")
+    except Exception as onnx_chk_err:
+        startup_logger.warning(f"[WARN] Could not check inference backend assets at startup: {onnx_chk_err}")
     log_memory("startup")
 
     # Validate Response Caching backend
@@ -1050,10 +1075,26 @@ async def post_run_evaluation(payload: EvaluationRunRequest):
     Reuses existing BudgetIQ RAG pipeline and ChromaDB collections.
     """
     from isolated_jobs import enabled, run
-    if enabled():
-        return await run_in_threadpool(run, "main", "post_run_evaluation", {"payload": payload.model_dump()})
     from evaluation.evaluation_runner import EvaluationRunner, EvaluationRunOptions
     try:
+        if enabled():
+            return await run_in_threadpool(
+                run,
+                "evaluation.evaluation_runner",
+                "run_evaluation_job",
+                {
+                    "payload": {
+                        "sample_size": payload.sample_size,
+                        "question_types": payload.question_types,
+                        "financial_year": payload.financial_year,
+                        "test_ids": payload.test_ids,
+                        "top_k": payload.top_k,
+                        "pass_threshold": payload.pass_threshold,
+                        "use_llm_evaluator": payload.use_llm_evaluator,
+                        "mock_chat_generation": payload.mock_chat_generation,
+                    }
+                },
+            )
         runner = EvaluationRunner()
         opts = EvaluationRunOptions(
             sample_size=payload.sample_size,
@@ -1144,11 +1185,16 @@ async def get_evaluation_dataset(
 async def post_evaluate_single(payload: EvaluationSingleRequest):
     """Run evaluation for a single benchmark or custom question."""
     from isolated_jobs import enabled, run
-    if enabled():
-        return await run_in_threadpool(run, "main", "post_evaluate_single", {"payload": payload.model_dump()})
     from evaluation.evaluation_runner import EvaluationRunner
     from evaluation.evaluation_dataset import EvaluationTestCase
     try:
+        if enabled():
+            return await run_in_threadpool(
+                run,
+                "evaluation.evaluation_runner",
+                "run_single_evaluation_job",
+                {"payload": payload.model_dump()},
+            )
         runner = EvaluationRunner()
         if payload.test_id:
             tc = runner.dataset.get_by_id(payload.test_id)

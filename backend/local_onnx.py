@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from typing import Optional
 from runtime_resources import serialized_model_work
 
 ROOT = Path(__file__).resolve().parent
@@ -20,7 +21,12 @@ _verified = set()
 
 
 def resolve_inference_backend() -> str:
-    """Resolve active inference backend ('onnx' or 'torch') without importing heavy libs."""
+    """Resolve active inference backend ('onnx' or 'torch') without importing heavy libs.
+
+    When validated ONNX compatibility exists (onnx_compatibility.json), defaults strictly
+    to 'onnx' so production never silently falls back to PyTorch when models/ is unpacked
+    or missing. Set INFERENCE_BACKEND=torch explicitly only for local Torch debugging/export.
+    """
     explicit = os.getenv("INFERENCE_BACKEND", "").strip().lower()
     if explicit in ("onnx", "torch"):
         return explicit
@@ -28,18 +34,71 @@ def resolve_inference_backend() -> str:
     if compat_path.exists():
         try:
             report = json.loads(compat_path.read_text(encoding="utf-8"))
-            if report.get("accepted", {}).get("fp32") and all(
-                (model_dir(kind) / "onnx" / "model_fp32.onnx").exists() for kind in MODELS
-            ):
+            if report.get("accepted", {}).get("fp32"):
                 return "onnx"
         except Exception:
-            pass
+            return "onnx"
     return "torch"
 
 
 def is_onnx_backend() -> bool:
     """Return True when serving should use the validated ONNX Runtime backend."""
     return resolve_inference_backend() == "onnx"
+
+
+def allow_hf_runtime_download() -> bool:
+    """Block runtime Hugging Face downloads unless explicitly opted in for local setup."""
+    return os.getenv("ALLOW_HF_RUNTIME_DOWNLOAD", "false").strip().lower() in ("true", "1", "yes")
+
+
+def check_onnx_assets(variant: Optional[str] = None) -> dict:
+    """Inspect expected ONNX files on disk without importing ORT or numpy."""
+    selected = variant or os.getenv("ONNX_VARIANT", "fp32")
+    compat_path = ROOT / "onnx_compatibility.json"
+    details = {"variant": selected, "compat_exists": compat_path.exists(), "models": {}, "ready": True, "missing": []}
+    if not compat_path.exists():
+        details["ready"] = False
+        details["missing"].append(str(compat_path))
+    for kind in MODELS:
+        directory = model_dir(kind)
+        expected = [
+            directory / "tokenizer.json",
+            directory / "onnx" / "manifest.json",
+            directory / "onnx" / f"model_{selected}.onnx",
+        ]
+        missing_for_kind = [str(p) for p in expected if not p.exists()]
+        details["models"][kind] = {"dir": str(directory), "ready": len(missing_for_kind) == 0, "missing": missing_for_kind}
+        if missing_for_kind:
+            details["ready"] = False
+            details["missing"].extend(missing_for_kind)
+    return details
+
+
+def verify_onnx_model_ready(kind: str) -> None:
+    """Raise an actionable error if required ONNX artifacts are missing on disk."""
+    variant = os.getenv("ONNX_VARIANT", "fp32")
+    if variant not in ("fp32", "int8"):
+        raise RuntimeError("ONNX_VARIANT must be fp32 or int8")
+    compat_path = ROOT / "onnx_compatibility.json"
+    if not compat_path.exists():
+        raise RuntimeError(
+            f"ONNX compatibility report missing at '{compat_path}'. "
+            "Run validate_onnx.py offline before deploying."
+        )
+    directory = model_dir(kind)
+    manifest_path = directory / "onnx" / "manifest.json"
+    tokenizer_path = directory / "tokenizer.json"
+    model_path = directory / "onnx" / f"model_{variant}.onnx"
+    missing = [str(p) for p in (manifest_path, tokenizer_path, model_path) if not p.exists()]
+    if missing:
+        raise RuntimeError(
+            f"ONNX model files missing for '{kind}' ({', '.join(missing)}). "
+            "Ensure Render Build Command runs 'pip install -r requirements-onnx.txt && python prepare_onnx_deployment.py' "
+            "with Root Directory set to 'backend'. PyTorch/Hugging Face fallback is disabled."
+        )
+    report = json.loads(compat_path.read_text(encoding="utf-8"))
+    if not report.get("accepted", {}).get(variant):
+        raise RuntimeError(f"ONNX {variant} has not passed compatibility validation")
 
 
 def sha256(path):
@@ -72,8 +131,7 @@ def release_session():
 def _session(kind):
     global _active
     variant = os.getenv("ONNX_VARIANT", "fp32")
-    if variant not in ("fp32", "int8"):
-        raise RuntimeError("ONNX_VARIANT must be fp32 or int8")
+    verify_onnx_model_ready(kind)
     key = (kind, variant)
     if _active is not None and _active[0] == key:
         return _active[1]
@@ -82,8 +140,6 @@ def _session(kind):
     manifest = json.loads((directory / "onnx" / "manifest.json").read_text())
     report = json.loads((ROOT / "onnx_compatibility.json").read_text())
     entry = manifest[variant]
-    if not report.get("accepted", {}).get(variant):
-        raise RuntimeError(f"ONNX {variant} has not passed compatibility validation")
     if report["manifests"][kind] != sha256(directory / "onnx" / "manifest.json"):
         raise RuntimeError("ONNX validation is stale; rerun compatibility checks")
     path = directory / "onnx" / entry["file"]

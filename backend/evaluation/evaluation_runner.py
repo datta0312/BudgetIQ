@@ -216,6 +216,11 @@ class EvaluationRunner:
             )
             test_results.append(res)
 
+            if not opts.mock_chat_generation:
+                from local_onnx import is_onnx_backend, release_session
+                if is_onnx_backend():
+                    release_session()
+
             # Brief pause between live LLM calls to respect Groq rate limits
             if not opts.mock_chat_generation and idx < len(cases):
                 time.sleep(1.0)
@@ -292,4 +297,40 @@ class EvaluationRunner:
         except Exception as e:
             logger.error(f"Failed reading run report {target}: {e}")
             return None
+
+
+def run_evaluation_job(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Subprocess entrypoint for batch evaluations without importing FastAPI main app."""
+    runner = EvaluationRunner()
+    opts = EvaluationRunOptions(**payload)
+    return runner.run_batch(options=opts)
+
+
+def run_single_evaluation_job(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Subprocess entrypoint for single-case evaluation without importing FastAPI main app."""
+    runner = EvaluationRunner()
+    test_id = payload.get("test_id")
+    if test_id:
+        tc = runner.dataset.get_by_id(test_id)
+        if not tc:
+            raise LookupError(f"Test case '{test_id}' not found in dataset.")
+    else:
+        question = payload.get("question")
+        if not question:
+            raise ValueError("Either 'test_id' or 'question' must be provided.")
+        tc = EvaluationTestCase(
+            id=f"adhoc-{int(time.time())}",
+            question=question,
+            reference_answer=payload.get("reference_answer") or question,
+            reference_contexts=payload.get("reference_contexts") or [],
+            financial_year=payload.get("financial_year"),
+            question_type="factual",
+            is_sufficient=True,
+        )
+    res = runner.run_single(
+        test_case=tc,
+        top_k=payload.get("top_k", 5),
+        mock_chat_generation=bool(payload.get("mock_chat_generation", False)),
+    )
+    return res.model_dump()
 

@@ -75,20 +75,38 @@ class VectorService:
 
     @serialized_model_work
     def get_embedding_function(self):
-        """Load and cache the SentenceTransformer embedding function.
+        """Load and cache the validated embedding function (ONNX Runtime in production).
 
-        The first load downloads weights from Hugging Face Hub (requires internet).
-        Subsequent calls reuse the in-memory loaded model.
+        Never downloads Hugging Face or PyTorch models at runtime unless
+        INFERENCE_BACKEND=torch and ALLOW_HF_RUNTIME_DOWNLOAD=true are both set explicitly.
         """
         if self._embedding_function is None:
-            from local_onnx import is_onnx_backend, Embeddings
+            from local_onnx import (
+                is_onnx_backend,
+                verify_onnx_model_ready,
+                allow_hf_runtime_download,
+                Embeddings,
+            )
             if is_onnx_backend():
                 if self.model_name != DEFAULT_MODEL_NAME:
                     raise RuntimeError("ONNX artifacts are validated only for the existing MiniLM model")
+                verify_onnx_model_ready("embedding")
                 self._embedding_function = Embeddings()
                 return self._embedding_function
             log_memory("before_embedding_import")
             try:
+                backend_dir = Path(__file__).resolve().parent.parent
+                local_model_path = backend_dir / "models" / self.model_name
+                has_local_weights = (local_model_path / "config.json").exists() and (
+                    (local_model_path / "model.safetensors").exists() or (local_model_path / "pytorch_model.bin").exists()
+                )
+                if not has_local_weights and not allow_hf_runtime_download():
+                    raise RuntimeError(
+                        f"Runtime Hugging Face download blocked (ALLOW_HF_RUNTIME_DOWNLOAD=false) and local weights "
+                        f"were not found at '{local_model_path}'. In production on Render Free (512 MB), use "
+                        "INFERENCE_BACKEND=onnx and run 'python prepare_onnx_deployment.py' during build."
+                    )
+
                 from chromadb.utils import embedding_functions
 
                 class BoundedEmbeddingFunction(embedding_functions.SentenceTransformerEmbeddingFunction):
@@ -100,10 +118,7 @@ class VectorService:
                             result.extend(super().__call__(input[offset:offset + batch_size]))
                         return result
 
-                backend_dir = Path(__file__).resolve().parent.parent
-                local_model_path = backend_dir / "models" / self.model_name
-
-                if (local_model_path / "config.json").exists():
+                if has_local_weights:
                     logger.info(f"Loading SentenceTransformer embedding function from local directory: {local_model_path}")
                     self._embedding_function = BoundedEmbeddingFunction(
                         model_name=str(local_model_path)
@@ -117,23 +132,38 @@ class VectorService:
                 log_memory("embedding_loaded")
             except MemoryError:
                 raise
+            except RuntimeError:
+                raise
             except ImportError as ie:
                 err_msg = (
                     f"Missing required packages for embedding service: {ie}. "
-                    "Ensure 'sentence-transformers', 'chromadb', and 'torch' are installed."
+                    "Ensure 'sentence-transformers', 'chromadb', and 'torch' are installed, or set INFERENCE_BACKEND=onnx."
                 )
                 logger.error(err_msg)
                 raise RuntimeError(err_msg) from ie
             except Exception as e:
                 err_msg = (
-                    f"Failed to load embedding model '{self.model_name}': {str(e)}. "
-                    "Note: The first model load requires an active internet connection to download "
-                    "the model weights from Hugging Face Hub."
+                    f"Failed to load embedding model '{self.model_name}': {str(e)}."
                 )
                 logger.error(err_msg)
                 raise RuntimeError(err_msg) from e
 
         return self._embedding_function
+
+    @serialized_model_work
+    def release_resources(self) -> None:
+        """Drop cached ChromaDB client/collection references to free native memory before isolated subprocesses."""
+        self._collection = None
+        self._embedding_function = None
+        self._client = None
+        import gc
+        gc.collect()
+        if os.name == "posix":
+            import ctypes
+            try:
+                ctypes.CDLL(None).malloc_trim(0)
+            except AttributeError:
+                pass
 
     @serialized_model_work
     def get_client(self):

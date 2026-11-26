@@ -1,0 +1,52 @@
+services:
+  - type: web
+    name: budgetiq-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements-onnx.txt && python prepare_onnx_deployment.py
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1 --limit-concurrency 8
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.13.7
+      - key: INFERENCE_BACKEND
+        value: onnx
+      - key: ONNX_VARIANT
+        value: fp32
+      - key: ALLOW_HF_RUNTIME_DOWNLOAD
+        value: "false"
+      - key: RERANKING_ENABLED
+        value: "true"
+      - key: CACHE_ENABLED
+        value: "true"
+      - key: EMBEDDING_BATCH_SIZE
+        value: "1"
+      - key: RERANKING_BATCH_SIZE
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: TOKENIZERS_PARALLELISM
+        value: "false"
+      - key: CACHE_MAX_MEMORY_BYTES
+        value: "8388608"
+      - key: SESSION_MAX_MEMORY_BYTES
+        value: "8388608"
+      - key: LOCAL_JOB_TIMEOUT_SECONDS
+        value: "180"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: GROQ_MODEL
+        value: qwen/qwen3.8-27b
+      - key: GROQ_VISION_MODEL
+        value: qwen/qwen3.8-27b
+      - key: GROQ_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

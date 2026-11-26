@@ -73,3 +73,81 @@ class TestOnnxSafety(unittest.TestCase):
         with patch.dict(os.environ, {"INFERENCE_BACKEND": "onnx"}):
             self.assertEqual(resolve_inference_backend(), "onnx")
             self.assertTrue(is_onnx_backend())
+
+    def test_missing_onnx_files_fail_clearly_without_pytorch_fallback(self):
+        import tempfile
+        from pathlib import Path
+        import local_onnx
+        from services.vector_service import VectorService
+        from reranking.reranker import CrossEncoderReranker
+
+        local_onnx.release_session()
+        with tempfile.TemporaryDirectory() as missing_root_str:
+            missing_root = Path(missing_root_str)
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("INFERENCE_BACKEND", None)
+                with patch.object(local_onnx, "ROOT", missing_root):
+                    # Without compatibility file -> torch, with compatibility file -> onnx even if models/ missing
+                    compat = missing_root / "onnx_compatibility.json"
+                    compat.write_text('{"accepted": {"fp32": true}}', encoding="utf-8")
+                    self.assertEqual(local_onnx.resolve_inference_backend(), "onnx")
+
+                    vs = VectorService()
+                    with self.assertRaisesRegex(RuntimeError, "prepare_onnx_deployment.py"):
+                        vs.get_embedding_function()
+
+                    CrossEncoderReranker._model = None
+                    CrossEncoderReranker._load_error = None
+                    rr = CrossEncoderReranker()
+                    with self.assertRaisesRegex(RuntimeError, "prepare_onnx_deployment.py"):
+                        rr.rerank("budget", [{"text": "budget"}])
+                    CrossEncoderReranker._load_error = None
+
+    def test_huggingface_runtime_download_blocked_when_disabled(self):
+        import tempfile
+        from pathlib import Path
+        from services.vector_service import VectorService
+        from reranking.reranker import CrossEncoderReranker
+
+        with tempfile.TemporaryDirectory() as empty_dir:
+            with patch.dict(os.environ, {"INFERENCE_BACKEND": "torch", "ALLOW_HF_RUNTIME_DOWNLOAD": "false"}):
+                vs = VectorService()
+                with patch.object(Path, "exists", return_value=False):
+                    with self.assertRaisesRegex(RuntimeError, "Hugging Face download blocked"):
+                        vs.get_embedding_function()
+
+                CrossEncoderReranker._model = None
+                CrossEncoderReranker._load_error = None
+                rr = CrossEncoderReranker()
+                with patch.object(Path, "exists", return_value=False):
+                    with self.assertRaisesRegex(RuntimeError, "Hugging Face download blocked"):
+                        rr.rerank("budget", [{"text": "budget"}])
+                CrossEncoderReranker._load_error = None
+
+    def test_isolated_job_releases_parent_chroma_and_models_before_spawn(self):
+        import isolated_jobs
+        from services.vector_service import VectorService
+        from reranking.reranker import CrossEncoderReranker
+
+        vs = VectorService.get_instance()
+        vs._client = MagicMock()
+        vs._collection = MagicMock()
+        vs._embedding_function = MagicMock()
+        CrossEncoderReranker._model = MagicMock()
+
+        def verify_released(*args, **kwargs):
+            self.assertIsNone(vs._client)
+            self.assertIsNone(vs._collection)
+            self.assertIsNone(vs._embedding_function)
+            self.assertIsNone(CrossEncoderReranker._model)
+            res = MagicMock()
+            res.returncode = 0
+            # Write minimal valid response JSON to request's sibling response file
+            response_path = Path(args[0][3])
+            response_path.write_text('{"result": {"status": "ok"}}', encoding="utf-8")
+            return res
+
+        from pathlib import Path
+        with patch("isolated_jobs.subprocess.run", side_effect=verify_released):
+            out = isolated_jobs.run("evaluation.evaluation_runner", "run_evaluation_job", {"payload": {}})
+        self.assertEqual(out, {"status": "ok"})
