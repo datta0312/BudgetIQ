@@ -10,6 +10,9 @@ Provides:
 
 import json
 import logging
+import os
+import threading
+from runtime_resources import serialized_model_work, log_memory
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
@@ -18,7 +21,7 @@ logger = logging.getLogger("budgetiq.vector_service")
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BACKEND_DIR / "data"
 CHUNKS_DIR = DATA_DIR / "chunks"
-CHROMA_DB_DIR = DATA_DIR / "chroma_db"
+CHROMA_DB_DIR = Path(os.getenv("CHROMA_DB_DIR", str(DATA_DIR / "chroma_db")))
 
 DEFAULT_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 DEFAULT_COLLECTION_NAME = "budgetiq_chunks"
@@ -45,6 +48,7 @@ class VectorService:
     """Singleton service managing ChromaDB and the Sentence Transformer embedding model."""
 
     _instance: Optional["VectorService"] = None
+    _instance_lock = threading.Lock()
 
     def __init__(
         self,
@@ -58,14 +62,18 @@ class VectorService:
         self._client = None
         self._embedding_function = None
         self._collection = None
+        self._last_stats = None
 
     @classmethod
     def get_instance(cls) -> "VectorService":
         """Return singleton instance of VectorService."""
         if cls._instance is None:
-            cls._instance = cls()
+            with cls._instance_lock:
+                if cls._instance is None:
+                    cls._instance = cls()
         return cls._instance
 
+    @serialized_model_work
     def get_embedding_function(self):
         """Load and cache the SentenceTransformer embedding function.
 
@@ -73,32 +81,42 @@ class VectorService:
         Subsequent calls reuse the in-memory loaded model.
         """
         if self._embedding_function is None:
+            from local_onnx import is_onnx_backend, Embeddings
+            if is_onnx_backend():
+                if self.model_name != DEFAULT_MODEL_NAME:
+                    raise RuntimeError("ONNX artifacts are validated only for the existing MiniLM model")
+                self._embedding_function = Embeddings()
+                return self._embedding_function
+            log_memory("before_embedding_import")
             try:
-                import os
                 from chromadb.utils import embedding_functions
+
+                class BoundedEmbeddingFunction(embedding_functions.SentenceTransformerEmbeddingFunction):
+                    @serialized_model_work
+                    def __call__(self, input):
+                        batch_size = max(1, int(os.getenv("EMBEDDING_BATCH_SIZE", "8")))
+                        result = []
+                        for offset in range(0, len(input), batch_size):
+                            result.extend(super().__call__(input[offset:offset + batch_size]))
+                        return result
 
                 backend_dir = Path(__file__).resolve().parent.parent
                 local_model_path = backend_dir / "models" / self.model_name
 
                 if (local_model_path / "config.json").exists():
                     logger.info(f"Loading SentenceTransformer embedding function from local directory: {local_model_path}")
-                    self._embedding_function = embedding_functions.SentenceTransformerEmbeddingFunction(
+                    self._embedding_function = BoundedEmbeddingFunction(
                         model_name=str(local_model_path)
                     )
                 else:
                     logger.info(f"Local embedding model not found at {local_model_path}. Retrieving from online Hugging Face Hub...")
-                    from sentence_transformers import SentenceTransformer
-                    st_model = SentenceTransformer(self.model_name)
-                    try:
-                        local_model_path.mkdir(parents=True, exist_ok=True)
-                        st_model.save(str(local_model_path))
-                        logger.info(f"Embedding model retrieved from online and saved locally to {local_model_path}")
-                    except Exception as save_err:
-                        logger.warning(f"Could not persist embedding model locally: {save_err}")
-                    self._embedding_function = embedding_functions.SentenceTransformerEmbeddingFunction(
-                        model_name=str(local_model_path) if (local_model_path / "config.json").exists() else self.model_name
+                    self._embedding_function = BoundedEmbeddingFunction(
+                        model_name=self.model_name, device="cpu"
                     )
                 logger.info("SentenceTransformer embedding function loaded successfully.")
+                log_memory("embedding_loaded")
+            except MemoryError:
+                raise
             except ImportError as ie:
                 err_msg = (
                     f"Missing required packages for embedding service: {ie}. "
@@ -117,6 +135,7 @@ class VectorService:
 
         return self._embedding_function
 
+    @serialized_model_work
     def get_client(self):
         """Return persistent ChromaDB client."""
         if self._client is None:
@@ -129,12 +148,13 @@ class VectorService:
                 raise RuntimeError(f"Failed to initialize ChromaDB PersistentClient: {str(e)}") from e
         return self._client
 
+    @serialized_model_work
     def get_collection(self):
         """Return the persistent ChromaDB collection with embedding function attached."""
         if self._collection is None:
             client = self.get_client()
             ef = self.get_embedding_function()
-            self._collection = client.get_or_create_collection(
+            self._collection = client.get_collection(
                 name=self.collection_name,
                 embedding_function=ef,
             )
@@ -169,7 +189,7 @@ class VectorService:
                 "total_records": 0,
             }
 
-        collection = self.get_collection()
+        collection = client.get_collection(name=self.collection_name, embedding_function=None)
         count = collection.count()
         if count == 0:
             issues.append(
@@ -193,7 +213,7 @@ class VectorService:
     def get_stats(self) -> Dict[str, Any]:
         """Return summary statistics of the vector database."""
         try:
-            collection = self.get_collection()
+            collection = self.get_client().get_collection(name=self.collection_name, embedding_function=None)
             total_records = collection.count()
 
             # Retrieve metadata summary without document text to conserve memory
@@ -201,8 +221,8 @@ class VectorService:
             by_year: Dict[str, int] = {}
             by_type: Dict[str, int] = {}
 
-            if total_records > 0:
-                all_data = collection.get(include=["metadatas"])
+            for offset in range(0, total_records, 256):
+                all_data = collection.get(include=["metadatas"], limit=256, offset=offset)
                 metadatas = all_data.get("metadatas", [])
                 for meta in metadatas:
                     if not isinstance(meta, dict):
@@ -215,7 +235,7 @@ class VectorService:
                     dtype = meta.get("doc_type", "Unknown")
                     by_type[dtype] = by_type.get(dtype, 0) + 1
 
-            return {
+            self._last_stats = {
                 "status": "ready" if total_records > 0 else "empty",
                 "collection_name": self.collection_name,
                 "total_records": total_records,
@@ -227,6 +247,7 @@ class VectorService:
                 "by_financial_year": by_year,
                 "by_doc_type": by_type,
             }
+            return dict(self._last_stats)
         except Exception as e:
             logger.error(f"Error fetching vector store stats: {e}")
             return {
@@ -243,6 +264,7 @@ class VectorService:
                 "error": str(e),
             }
 
+    @serialized_model_work
     def index_document_chunks(
         self,
         doc_id: str,
@@ -543,6 +565,7 @@ class VectorService:
             ),
         }
 
+    @serialized_model_work
     def similarity_search(
         self,
         question: str,

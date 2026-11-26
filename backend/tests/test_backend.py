@@ -231,6 +231,9 @@ class TestBudgetIQAPI(unittest.TestCase):
         self.assertIn(response.status_code, (400, 404))
 
     def test_health_returns_phase6_and_vector_stats(self):
+        # Explicit statistics request validates storage; health never triggers native loading.
+        stats = self.client.get("/vector-store/stats")
+        self.assertEqual(stats.status_code, 200)
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         data = response.json()

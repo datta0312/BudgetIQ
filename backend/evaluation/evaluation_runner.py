@@ -27,7 +27,7 @@ from evaluation.evaluation_report import EvaluationReportGenerator
 logger = logging.getLogger("budgetiq.evaluation.runner")
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BACKEND_DIR / "data"
+DATA_DIR = Path(os.getenv("BUDGETIQ_DATA_DIR", str(BACKEND_DIR / "data")))
 RESULTS_DIR = DATA_DIR / "evaluation_results"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 

@@ -10,6 +10,7 @@ and supports multi-year question types:
 """
 
 import json
+import os
 import logging
 from enum import Enum
 from pathlib import Path
@@ -19,7 +20,7 @@ from pydantic import BaseModel, Field
 logger = logging.getLogger("budgetiq.evaluation.dataset")
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BACKEND_DIR / "data"
+DATA_DIR = Path(os.getenv("BUDGETIQ_DATA_DIR", str(BACKEND_DIR / "data")))
 DEFAULT_DATASET_FILE = DATA_DIR / "evaluation_dataset.json"
 
 

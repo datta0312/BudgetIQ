@@ -170,7 +170,7 @@ export default function App() {
         financial_year: selectedYear && selectedYear !== 'All Years' ? selectedYear : null,
         conversation_id: currentId,
         ...(imageId ? { image_id: imageId } : {}),
-        ...(imageId ? { session_token: currentSessionToken } : {}),
+        session_token: currentSessionToken,
       };
 
       const response = await fetch(`${API_BASE_URL}/chat`, {
@@ -215,7 +215,7 @@ export default function App() {
     } catch (err) {
       const isConnectionError = err.name === 'TypeError' || err.message?.includes('Failed to fetch') || err.message?.includes('NetworkError');
       const errorText = isConnectionError
-        ? `⚠️ Unable to connect to BudgetIQ backend at ${API_BASE_URL}.\n\nPlease ensure your FastAPI server is running:\n1. Open a terminal in the "backend" directory\n2. Activate venv: .\\venv\\Scripts\\Activate.ps1\n3. Run: uvicorn main:app --reload --port 8000\n\nOnce the backend is started, you can retry submitting your question.`
+        ? `⚠️ Unable to reach BudgetIQ at ${API_BASE_URL || window.location.origin}. The server may be starting or temporarily unavailable. Please try again shortly.\n\nIf this persists, check the backend deployment logs, the frontend's VITE_API_BASE_URL, and the backend's CORS_ORIGINS setting. Image uploads require the same reachable backend as text chat.`
         : `⚠️ Error from BudgetIQ backend: ${err.message}`;
 
       const assistantErrorMessage = {

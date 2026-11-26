@@ -5,13 +5,14 @@ JSON-based registry.
 """
 
 import json
+import os
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timezone
 
 # Base directories relative to backend root
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BACKEND_DIR / "data"
+DATA_DIR = Path(os.getenv("BUDGETIQ_DATA_DIR", str(BACKEND_DIR / "data")))
 DOCUMENTS_DIR = DATA_DIR / "documents"
 EXTRACTED_DIR = DATA_DIR / "extracted"
 REGISTRY_FILE = DATA_DIR / "document_registry.json"

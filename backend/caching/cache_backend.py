@@ -10,6 +10,7 @@ import time
 import json
 import logging
 import threading
+import os
 from abc import ABC, abstractmethod
 from typing import Optional, Dict, Any
 
@@ -61,6 +62,7 @@ class InMemoryTTLCacheBackend(BaseCacheBackend):
 
     def __init__(self, max_items: int = 1000):
         self.max_items = max_items
+        self.max_bytes = max(1024, int(os.getenv("CACHE_MAX_MEMORY_BYTES", str(8 * 1024 * 1024))))
         self._lock = threading.RLock()
         self._store: Dict[str, Dict[str, Any]] = {}
 
@@ -90,12 +92,21 @@ class InMemoryTTLCacheBackend(BaseCacheBackend):
                 return None
 
             # Return a shallow/safe copy to prevent external mutation of cached dict
-            return json.loads(json.dumps(entry["value"]))
+            return json.loads(entry["value"])
 
     def set(self, key: str, value: Dict[str, Any], ttl_seconds: int) -> bool:
         with self._lock:
             now = time.time()
             self._purge_expired_locked()
+
+            serialized = json.dumps(value, ensure_ascii=False).encode("utf-8")
+            if len(serialized) > self.max_bytes:
+                return False
+            self._store.pop(key, None)
+            while self._store and (len(self._store) >= self.max_items or
+                    sum(len(item["value"]) for item in self._store.values()) + len(serialized) > self.max_bytes):
+                oldest_key = min(self._store, key=lambda k: self._store[k]["created_at"])
+                self._store.pop(oldest_key)
 
             # Evict oldest entry if at capacity
             if len(self._store) >= self.max_items and key not in self._store:
@@ -103,7 +114,7 @@ class InMemoryTTLCacheBackend(BaseCacheBackend):
                 self._store.pop(oldest_key, None)
 
             self._store[key] = {
-                "value": json.loads(json.dumps(value)),  # serialize-copy to isolate
+                "value": serialized,  # bounded immutable bytes; decode only on a cache hit
                 "created_at": now,
                 "expires_at": now + max(1, ttl_seconds),
             }

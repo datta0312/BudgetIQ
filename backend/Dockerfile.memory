@@ -1,0 +1,7 @@
+FROM python:3.13-slim
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false
+COPY requirements-onnx.txt /tmp/requirements-onnx.txt
+RUN pip install --no-cache-dir -r /tmp/requirements-onnx.txt
+# Source, models and a disposable data COPY are mounted by the audit runner.
+CMD ["python", "profile_api_memory.py"]

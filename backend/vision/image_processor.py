@@ -12,7 +12,6 @@ import base64
 import hashlib
 from typing import Tuple, Dict, Any, Optional
 from pathlib import Path
-from PIL import Image
 
 from vision.config import VisionConfig
 
@@ -61,6 +60,7 @@ def validate_image_bytes(
             return False, f"Unsupported MIME type '{clean_content_type}'. Expected image/png or image/jpeg.", {}
 
     # 4. Decodability and dimension check with Pillow
+    from PIL import Image
     try:
         with Image.open(io.BytesIO(file_bytes)) as img:
             img.verify()  # Verifies integrity without decoding all pixels
@@ -69,6 +69,9 @@ def validate_image_bytes(
         with Image.open(io.BytesIO(file_bytes)) as img:
             width, height = img.size
             mode = img.mode
+
+            if width > VisionConfig.MAX_DIMENSION_PIXELS or height > VisionConfig.MAX_DIMENSION_PIXELS:
+                return False, f"Image dimensions exceed {VisionConfig.MAX_DIMENSION_PIXELS}px; resize before uploading.", {}
 
             if width < VisionConfig.MIN_DIMENSION_PIXELS or height < VisionConfig.MIN_DIMENSION_PIXELS:
                 return (

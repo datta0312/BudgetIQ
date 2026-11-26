@@ -201,8 +201,8 @@ class TestCrossEncoderRerankerWithMockModel(unittest.TestCase):
         self.assertEqual(metrics["chunks_in"], 0)
         self.assertEqual(metrics["chunks_out"], 0)
 
-    def test_model_load_failure_fallback(self):
-        """When model fails to load, reranker must return original order not crash."""
+    def test_model_load_failure_is_explicit(self):
+        """Required reranking must not silently return an unreranked answer."""
         from reranking.reranker import CrossEncoderReranker
 
         reranker = CrossEncoderReranker()
@@ -210,12 +210,8 @@ class TestCrossEncoderRerankerWithMockModel(unittest.TestCase):
         CrossEncoderReranker._load_error = "Simulated load failure for testing"
 
         chunks = self._make_chunks(5)
-        result, metrics = reranker.rerank("question", chunks, top_k=3)
-
-        # Must return chunks (fallback order), not raise
-        self.assertEqual(len(result), 3)
-        self.assertFalse(metrics["model_ready"])
-        self.assertIsNotNone(metrics["error"])
+        with self.assertRaisesRegex(RuntimeError, "Required Cross-Encoder unavailable"):
+            reranker.rerank("question", chunks, top_k=3)
 
         # Reset
         CrossEncoderReranker._load_error = None

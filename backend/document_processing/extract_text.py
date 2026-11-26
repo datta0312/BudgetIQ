@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timezone
-import pymupdf  # PyMuPDF
 
 
 def extract_text_from_pdf(
@@ -32,6 +31,12 @@ def extract_text_from_pdf(
         ValueError: If the file is empty, has an invalid extension, or contains 0 pages.
         RuntimeError: If PyMuPDF fails to open or parse the document.
     """
+    from isolated_jobs import enabled, run
+    if enabled():
+        return run("document_processing.extract_text", "extract_text_from_pdf", {
+            "file_path": file_path, "document_id": document_id, "financial_year": financial_year,
+            "title": title, "output_dir": output_dir})
+    import pymupdf  # Load native PDF libraries only for extraction.
     path = Path(file_path).resolve()
 
     # 1. Validation: file existence

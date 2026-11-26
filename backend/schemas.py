@@ -71,6 +71,7 @@ class SourceItem(BaseModel):
     doc: str
     year: Optional[str] = None
     page: Optional[str] = None
+    page_number: Optional[int] = None
     excerpt: Optional[str] = None
     text: Optional[str] = None
     chunk_id: Optional[str] = None

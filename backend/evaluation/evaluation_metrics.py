@@ -134,11 +134,9 @@ class EvaluationMetricsCalculator:
                 from services.vector_service import VectorService
                 vs = VectorService.get_instance()
                 self._embedding_function = vs.get_embedding_function()
-            except Exception as e:
-                logger.warning(f"Could not load VectorService embedding function: {e}. Attempting direct load...")
-                from sentence_transformers import SentenceTransformer
-                model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
-                self._embedding_function = lambda texts: model.encode(texts).tolist()
+            except Exception:
+                logger.exception("Shared embedding model unavailable; not allocating a duplicate evaluation model.")
+                raise
         return self._embedding_function
 
     def encode_texts(self, texts: List[str]) -> List[Any]:

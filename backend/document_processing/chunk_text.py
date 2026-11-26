@@ -6,6 +6,7 @@ lineage metadata (document ID, financial year, document type, page numbers).
 """
 
 import json
+import os
 import hashlib
 from pathlib import Path
 from typing import Dict, Any, List, Optional
@@ -20,7 +21,7 @@ from document_processing.manifest_manager import (
 )
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BACKEND_DIR / "data"
+DATA_DIR = Path(os.getenv("BUDGETIQ_DATA_DIR", str(BACKEND_DIR / "data")))
 CHUNKS_DIR = DATA_DIR / "chunks"
 
 DEFAULT_CHUNK_SIZE = 800

@@ -5,12 +5,13 @@ from FY 2017-18 through FY 2026-27, tracking download and extraction statuses.
 """
 
 import json
+import os
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timezone
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BACKEND_DIR / "data"
+DATA_DIR = Path(os.getenv("BUDGETIQ_DATA_DIR", str(BACKEND_DIR / "data")))
 MANIFEST_FILE = DATA_DIR / "document_manifest.json"
 
 # Curated initial manifest of official Union Budget documents across FY 2017-18 through 2026-27.

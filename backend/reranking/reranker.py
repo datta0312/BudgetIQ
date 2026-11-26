@@ -13,6 +13,9 @@ Design principles:
 
 import time
 import logging
+import os
+import threading
+from runtime_resources import serialized_model_work, log_memory
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 
@@ -30,6 +33,7 @@ class CrossEncoderReranker:
     """
 
     _instance: Optional["CrossEncoderReranker"] = None
+    _instance_lock = threading.Lock()
     _model = None  # Shared across all instances (class-level cache)
     _load_error: Optional[str] = None  # Captured error message if model loading fails
     _model_name: Optional[str] = None  # Track which model is currently loaded
@@ -45,13 +49,16 @@ class CrossEncoderReranker:
     def get_instance(cls) -> "CrossEncoderReranker":
         """Return the singleton CrossEncoderReranker instance."""
         if cls._instance is None:
-            cls._instance = cls()
+            with cls._instance_lock:
+                if cls._instance is None:
+                    cls._instance = cls()
         return cls._instance
 
     # ------------------------------------------------------------------
     # Model loading (lazy, once per process)
     # ------------------------------------------------------------------
 
+    @serialized_model_work
     def _ensure_model_loaded(self) -> bool:
         """Lazy-load the cross-encoder model if not already loaded.
 
@@ -67,18 +74,26 @@ class CrossEncoderReranker:
             return False
 
         model_name = self._configured_model
+        from local_onnx import is_onnx_backend, CrossEncoder as OnnxCrossEncoder
+        if is_onnx_backend():
+            if model_name != "cross-encoder/ms-marco-MiniLM-L-6-v2":
+                raise RuntimeError("ONNX artifacts are validated only for the existing Cross-Encoder")
+            CrossEncoderReranker._model = OnnxCrossEncoder()
+            CrossEncoderReranker._model_name = model_name
+            return True
         backend_dir = Path(__file__).resolve().parent.parent
         local_model_path = backend_dir / "models" / model_name
+        log_memory("before_reranker_import")
 
         try:
             from sentence_transformers.cross_encoder import CrossEncoder  # type: ignore
 
             if (local_model_path / "config.json").exists():
                 logger.info(f"Loading Cross-Encoder model from local directory: {local_model_path}")
-                CrossEncoderReranker._model = CrossEncoder(str(local_model_path), max_length=512)
+                CrossEncoderReranker._model = CrossEncoder(str(local_model_path), max_length=512, device="cpu")
             else:
                 logger.info(f"Local model not found at {local_model_path}. Retrieving from online HuggingFace Hub...")
-                loaded_model = CrossEncoder(model_name, max_length=512)
+                loaded_model = CrossEncoder(model_name, max_length=512, device="cpu")
                 try:
                     local_model_path.mkdir(parents=True, exist_ok=True)
                     loaded_model.save(str(local_model_path))
@@ -89,8 +104,11 @@ class CrossEncoderReranker:
 
             CrossEncoderReranker._model_name = model_name
             logger.info(f"Cross-Encoder model '{model_name}' loaded successfully.")
+            log_memory("reranker_loaded")
             return True
 
+        except MemoryError:
+            raise
         except ImportError as ie:
             msg = (
                 f"sentence-transformers is not installed or the CrossEncoder class is unavailable: {ie}. "
@@ -110,6 +128,9 @@ class CrossEncoderReranker:
             return False
 
         except Exception as e:
+            if "out of memory" in str(e).lower() or "cannot allocate memory" in str(e).lower():
+                log_memory("reranker_allocation_failed")
+                raise RuntimeError("Insufficient memory for reranking. Increase backend RAM.") from e
             msg = f"Unexpected error loading Cross-Encoder model '{model_name}': {e}"
             logger.error(msg)
             CrossEncoderReranker._load_error = msg
@@ -119,6 +140,7 @@ class CrossEncoderReranker:
     # Core reranking logic
     # ------------------------------------------------------------------
 
+    @serialized_model_work
     def rerank(
         self,
         question: str,
@@ -162,13 +184,7 @@ class CrossEncoderReranker:
         if not model_ready:
             # Reranking unavailable — return original order, truncated to final_k
             error_msg = CrossEncoderReranker._load_error or "Cross-Encoder model failed to load."
-            logger.warning(f"Reranking skipped (model not ready): {error_msg}")
-            metrics["error"] = error_msg
-            fallback = chunks[:final_k]
-            for c in fallback:
-                c.setdefault("cross_encoder_score", None)
-            metrics["chunks_out"] = len(fallback)
-            return fallback, metrics
+            raise RuntimeError(f"Required Cross-Encoder unavailable: {error_msg}")
 
         # Build (question, passage) pairs — one per chunk
         pairs: List[Tuple[str, str]] = []
@@ -179,17 +195,18 @@ class CrossEncoderReranker:
         # Score all pairs in a single batch call
         t0 = time.perf_counter()
         try:
-            scores = CrossEncoderReranker._model.predict(pairs)
+            scores = CrossEncoderReranker._model.predict(
+                pairs, batch_size=max(1, int(os.getenv("RERANKING_BATCH_SIZE", "2"))),
+                show_progress_bar=False,
+            )
+        except MemoryError:
+            raise
         except Exception as e:
             logger.error(f"Cross-Encoder inference failed: {e}")
-            metrics["error"] = str(e)
-            # Fallback to original order
-            fallback = chunks[:final_k]
-            for c in fallback:
-                c.setdefault("cross_encoder_score", None)
-            metrics["chunks_out"] = len(fallback)
-            metrics["reranking_time_seconds"] = round(time.perf_counter() - t0, 4)
-            return fallback, metrics
+            if "out of memory" in str(e).lower() or "cannot allocate memory" in str(e).lower():
+                log_memory("reranker_inference_allocation_failed")
+                raise RuntimeError("Insufficient memory for reranking. Increase backend RAM.") from e
+            raise RuntimeError(f"Required Cross-Encoder inference failed: {e}") from e
 
         reranking_time = round(time.perf_counter() - t0, 4)
         metrics["reranking_time_seconds"] = reranking_time

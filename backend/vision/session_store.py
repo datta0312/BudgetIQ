@@ -12,6 +12,8 @@ import json
 import secrets
 import logging
 import threading
+import os
+from copy import deepcopy
 from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional, List, Tuple
 from pathlib import Path
@@ -61,13 +63,19 @@ class InMemorySessionStore(BaseSessionStore):
             if entry["expires_at"] <= time.time():
                 self._store.pop(conversation_id, None)
                 return None
-            return json.loads(json.dumps(entry["data"]))
+            return json.loads(entry["data"])
 
     def set(self, conversation_id: str, data: Dict[str, Any], ttl_seconds: int) -> bool:
         with self._lock:
             now = time.time()
+            self.cleanup_expired()
+            encoded = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            used = sum(len(v["data"]) for k, v in self._store.items() if k != conversation_id)
+            limit = int(os.getenv("SESSION_MAX_MEMORY_BYTES", str(8 * 1024 * 1024)))
+            if used + len(encoded) > limit or (conversation_id not in self._store and len(self._store) >= 256):
+                raise RuntimeError("Session capacity reached; retry after inactive sessions expire")
             self._store[conversation_id] = {
-                "data": json.loads(json.dumps(data)),
+                "data": encoded,
                 "expires_at": now + max(1, ttl_seconds),
                 "created_at": now,
             }
@@ -170,7 +178,7 @@ class ImageSessionManager:
         self._mem_store = InMemorySessionStore()
         self._redis_store: Optional[RedisSessionStore] = None
         self._image_tokens_lock = threading.Lock()
-        self._image_tokens: Dict[str, str] = {}
+        self._image_tokens: Dict[str, Tuple[str, float]] = {}
 
         if CacheConfig.REDIS_URL:
             try:
@@ -224,7 +232,7 @@ class ImageSessionManager:
         if existing:
             stored_token = existing.get("session_token", "")
             # Security verification: If stored token exists and incoming token doesn't match, block access!
-            if stored_token and session_token and stored_token != session_token:
+            if stored_token and (not session_token or not secrets.compare_digest(stored_token, session_token)):
                 logger.warning(f"Unauthorized access attempt to conversation '{c_id}'.")
                 raise PermissionError("Access denied: Invalid session authorization token.")
 
@@ -271,7 +279,7 @@ class ImageSessionManager:
             "mime_type": mime_type,
             "file_size": file_size,
             "sha256": sha256,
-            "data_url": data_url,
+            # Image bytes are already on disk. Never duplicate base64 in sessions.
             "file_path": file_path,
             "structured_analysis": structured_analysis,
             "uploaded_at": time.time(),
@@ -283,7 +291,9 @@ class ImageSessionManager:
 
         # Track ownership token for image
         with self._image_tokens_lock:
-            self._image_tokens[image_id] = token
+            now = time.time()
+            self._image_tokens = {k: v for k, v in self._image_tokens.items() if v[1] > now}
+            self._image_tokens[image_id] = (token, now + VisionConfig.SESSION_TTL_SECONDS)
 
         if self._redis_store and self._redis_store.is_healthy() and self._redis_store._client:
             try:
@@ -309,14 +319,15 @@ class ImageSessionManager:
 
         if not expected_token:
             with self._image_tokens_lock:
-                expected_token = self._image_tokens.get(image_id)
+                entry = self._image_tokens.get(image_id)
+                expected_token = entry[0] if entry and entry[1] > time.time() else None
 
         # If image was registered with a token, require exact match
         if expected_token:
             if not session_token or session_token != expected_token:
                 return False
 
-        return True
+        return bool(expected_token)
 
     def get_image_context(
         self,
@@ -331,7 +342,7 @@ class ImageSessionManager:
 
         # Ownership authorization check
         stored_token = existing.get("session_token", "")
-        if stored_token and session_token and stored_token != session_token:
+        if stored_token and (not session_token or not secrets.compare_digest(stored_token, session_token)):
             logger.warning(f"Unauthorized image lookup in conversation '{conversation_id}'.")
             raise PermissionError("Access denied: Invalid session authorization token.")
 

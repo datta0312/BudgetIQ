@@ -17,6 +17,7 @@ import logging
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from dotenv import load_dotenv
+from runtime_resources import serialized_model_work
 
 from services.vector_service import VectorService, sanitize_filter_value
 from reranking.config import RerankingConfig
@@ -81,6 +82,7 @@ def get_groq_config() -> tuple[str, str]:
     return api_key, model_name
 
 
+@serialized_model_work
 def generate_rag_chat_response(
     question: str,
     financial_year: Optional[str] = None,

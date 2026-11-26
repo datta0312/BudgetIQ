@@ -12,6 +12,8 @@ import time
 import logging
 from typing import Dict, Any, List, Optional
 from dotenv import load_dotenv
+from pathlib import Path
+from runtime_resources import serialized_model_work
 
 from vision.config import VisionConfig
 
@@ -64,6 +66,7 @@ class VisionService:
             cls._instance = cls()
         return cls._instance
 
+    @serialized_model_work
     def extract_structured_analysis(self, image_data_url: str) -> str:
         """Call Groq vision model to produce a detailed markdown extraction of the image."""
         client = get_groq_vision_client()
@@ -92,6 +95,7 @@ class VisionService:
             logger.error(f"Structured vision extraction failed: {e}")
             raise RuntimeError(f"Vision model extraction failed: {str(e)}") from e
 
+    @serialized_model_work
     def answer_multiturn_query(
         self,
         question: str,
@@ -135,12 +139,23 @@ class VisionService:
 
         prompt_text = "\n".join(prompt_parts)
 
+        # Materialize only the selected image for this request, never all session images.
+        from vision.image_processor import format_data_url
+        data_url = image_context.get("data_url")  # Legacy sessions remain readable.
+        if not data_url:
+            image_path = Path(image_context["file_path"])
+            if not image_path.is_file():
+                raise RuntimeError("The uploaded image is no longer on this server. Please upload it again.")
+            if image_path.stat().st_size > VisionConfig.MAX_IMAGE_SIZE_BYTES:
+                raise RuntimeError("Stored image exceeds the configured upload size limit.")
+            data_url = format_data_url(image_path.read_bytes(), image_context["mime_type"])
+
         # Current user turn passes both prompt text and the original image data URL
         messages.append({
             "role": "user",
             "content": [
                 {"type": "text", "text": prompt_text},
-                {"type": "image_url", "image_url": {"url": image_context["data_url"]}},
+                {"type": "image_url", "image_url": {"url": data_url}},
             ],
         })
 

@@ -1,0 +1,59 @@
+{
+  "records": 2636,
+  "queries": 35,
+  "embedding_probes": 72,
+  "reranking_pairs": 663,
+  "collection_configuration": {
+    "hnsw": {
+      "space": "cosine",
+      "ef_construction": 100,
+      "ef_search": 100,
+      "max_neighbors": 16,
+      "resize_factor": 1.2,
+      "sync_threshold": 1000
+    },
+    "spann": null,
+    "embedding_function": {
+      "type": "known",
+      "name": "sentence_transformer",
+      "config": {
+        "device": "cpu",
+        "kwargs": {},
+        "model_name": "sentence-transformers/all-MiniLM-L6-v2",
+        "normalize_embeddings": false
+      }
+    }
+  },
+  "manifests": {
+    "embedding": "c9f7224cf0a0cf242ccfc23ae7e81e7a20b2e8447293bdb52047b988cbd6f307",
+    "reranking": "f72e2a3efb517f5016cc9e242c44979bc56df4debe081eaa2c94c9554a4c9f53"
+  },
+  "accepted": {
+    "fp32": true,
+    "int8": false
+  },
+  "variants": {
+    "fp32": {
+      "embedding_max_abs_error": 1.7974525690078735e-07,
+      "embedding_min_cosine": 0.9999998211860657,
+      "reranking_max_abs_error": 1.049041748046875e-05,
+      "tokenizer_exact": {
+        "embedding": true,
+        "reranking": true
+      },
+      "retrieval_top20_exact": 35,
+      "reranking_top6_exact": 35
+    },
+    "int8": {
+      "embedding_max_abs_error": 0.034884169697761536,
+      "embedding_min_cosine": 0.9800547957420349,
+      "reranking_max_abs_error": 0.5885798931121826,
+      "tokenizer_exact": {
+        "embedding": true,
+        "reranking": true
+      },
+      "retrieval_top20_exact": 3,
+      "reranking_top6_exact": 23
+    }
+  }
+}

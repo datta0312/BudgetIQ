@@ -1,0 +1,15 @@
+# Torch-free serving environment. Keep legacy requirements.txt for reference/export.
+fastapi==0.143.1
+uvicorn[standard]>=0.28.0
+pydantic>=2.6.0
+chromadb==1.5.9
+onnxruntime==1.31.0
+tokenizers==0.23.3
+numpy>=2.0,<3
+python-dotenv>=1.0.0
+groq==1.7.0
+redis>=5.0.0
+pillow>=10.0.0
+python-multipart>=0.0.9
+pymupdf==1.28.2
+httpx>=0.27

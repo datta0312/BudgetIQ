@@ -1,0 +1,4 @@
+# Optional Ragas integration; native BudgetIQ evaluation works without this extra.
+-r requirements.txt
+ragas>=0.1.0
+datasets>=2.0.0

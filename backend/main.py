@@ -9,16 +9,21 @@ Supports:
 """
 
 import os
-# Prevent Hugging Face Hub getaddrinfo retry delays when local cache is present
-os.environ.setdefault("HF_HUB_OFFLINE", "1")
-os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+# Configure native thread pools before importing model libraries.
+for _setting in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+    os.environ.setdefault(_setting, "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+from runtime_resources import log_memory
+from starlette.concurrency import run_in_threadpool
 
 from typing import Optional, List
 from pathlib import Path
 import secrets
 import time
+import asyncio
 from fastapi import FastAPI, HTTPException, status, Query, UploadFile, File, Form, Header
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from schemas import (
     ChatRequest,
@@ -102,7 +107,45 @@ app = FastAPI(
     version="0.7.0",
 )
 
-import os
+# Admit one expensive request before multipart parsing / base64 allocation.
+_work_gate = asyncio.Lock()
+
+
+@app.middleware("http")
+async def limit_memory_concurrency(request, call_next):
+    if request.method == "POST":
+        # Bound JSON and multipart bodies, including chunked requests, before parsing.
+        max_body = VisionConfig.MAX_IMAGE_SIZE_BYTES + 1024 * 1024
+        length = request.headers.get("content-length")
+        if length and (not length.isdigit() or int(length) > max_body):
+            return JSONResponse(status_code=413, content={"detail": "Request body exceeds upload limit"})
+        original_receive = request._receive
+        received = 0
+
+        async def bounded_receive():
+            nonlocal received
+            try:
+                message = await asyncio.wait_for(original_receive(), timeout=30)
+            except asyncio.TimeoutError:
+                raise HTTPException(status_code=408, detail="Request body timeout")
+            received += len(message.get("body", b""))
+            if received > max_body:
+                raise HTTPException(status_code=413, detail="Request body exceeds upload limit")
+            return message
+
+        request._receive = bounded_receive
+    if request.method != "POST" or request.url.path == "/cache/clear":
+        return await call_next(request)
+    if _work_gate.locked():
+        return JSONResponse(status_code=503, headers={"Retry-After": "2"},
+                            content={"detail": "Backend is processing another request. Please retry shortly."})
+    async with _work_gate:
+        try:
+            return await call_next(request)
+        finally:
+            from local_onnx import is_onnx_backend, release_session
+            if is_onnx_backend():
+                await run_in_threadpool(release_session)
 
 DEFAULT_ORIGINS = [
     "http://localhost:5173",
@@ -132,6 +175,7 @@ app.add_middleware(
 # =========================================================================
 
 import logging
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
 
 startup_logger = logging.getLogger("budgetiq.startup")
 logger = logging.getLogger("budgetiq.api")
@@ -142,7 +186,7 @@ async def validate_persistent_storage():
     """Validate critical persistent directories and ChromaDB collection on application boot.
 
     Logs clear warnings if data is missing rather than silently creating empty databases.
-    Also pre-loads the Cross-Encoder reranking model so the first user query has no cold-start delay.
+    Native models are loaded only on first use.
     """
     from pathlib import Path as _Path
 
@@ -163,48 +207,8 @@ async def validate_persistent_storage():
                 "Some features may be unavailable until data is ingested or restored from backup."
             )
 
-    # Validate ChromaDB collection
-    try:
-        vs = VectorService.get_instance()
-        validation = vs.validate_vector_store()
-        if validation.get("valid"):
-            startup_logger.info(
-                f"[OK] ChromaDB collection '{vs.collection_name}' validated with "
-                f"{validation.get('total_records', 0)} records."
-            )
-        else:
-            for issue in validation.get("issues", []):
-                startup_logger.warning(f"[WARN] {issue}")
-    except Exception as e:
-        startup_logger.error(f"[ERROR] ChromaDB validation failed during startup: {e}")
-
-    # Pre-load Cross-Encoder model at startup (when reranking is enabled)
-    # This eliminates cold-start latency on the first user query.
-    try:
-        from reranking.config import RerankingConfig
-        from reranking.reranker import get_reranker_instance
-
-        if RerankingConfig.RERANKING_ENABLED:
-            startup_logger.info(
-                f"[INFO] Reranking enabled. Pre-loading Cross-Encoder model "
-                f"'{RerankingConfig.CROSS_ENCODER_MODEL}' at startup..."
-            )
-            reranker = get_reranker_instance()
-            # Trigger lazy load
-            loaded = reranker._ensure_model_loaded()
-            if loaded:
-                startup_logger.info(
-                    f"[OK] Cross-Encoder model '{RerankingConfig.CROSS_ENCODER_MODEL}' loaded successfully."
-                )
-            else:
-                startup_logger.warning(
-                    f"[WARN] Cross-Encoder model failed to load: {reranker.load_error}. "
-                    "Reranking will be bypassed; original ChromaDB order will be used."
-                )
-        else:
-            startup_logger.info("[INFO] Reranking is disabled (RERANKING_ENABLED=false). Skipping model load.")
-    except Exception as e:
-        startup_logger.error(f"[ERROR] Reranking module startup check failed: {e}")
+    startup_logger.info("ChromaDB, embeddings and reranking are lazy; all features remain enabled.")
+    log_memory("startup")
 
     # Validate Response Caching backend
     try:
@@ -265,7 +269,16 @@ async def get_health():
 
     try:
         vs = VectorService.get_instance()
-        stats = vs.get_stats()
+        if vs._client is None:
+            return {
+                "status": "healthy", "phase": 6, "vector_store_status": "not_loaded",
+                "cache_status": cache_status_str, "cache_backend": cache_backend_name,
+                "total_records": None, "documents_indexed": None, "storage_validated": False,
+                "warnings": ["Vector store validation deferred until first use."],
+            }
+        # Report last explicit stats without blocking behind an in-flight model request.
+        stats = vs._last_stats or {"status": "loaded", "total_records": None,
+                                  "total_documents_indexed": None}
         return {
             "status": "healthy",
             "phase": 6,
@@ -274,8 +287,8 @@ async def get_health():
             "cache_backend": cache_backend_name,
             "total_records": stats.get("total_records", 0),
             "documents_indexed": stats.get("total_documents_indexed", 0),
-            "storage_validated": True,
-            "warnings": [],
+            "storage_validated": stats.get("status") == "ready",
+            "warnings": [stats["error"]] if stats.get("error") else [],
         }
     except Exception as e:
         return {
@@ -301,7 +314,7 @@ async def post_chat(payload: ChatRequest):
     """Receive a budget question and generate a factually grounded answer using Groq and ChromaDB or Multimodal Vision."""
     try:
         query_text = payload.get_query()
-        response_data = generate_rag_chat_response(
+        response_data = await run_in_threadpool(generate_rag_chat_response,
             question=query_text,
             financial_year=payload.financial_year,
             top_k=payload.top_k or 5,
@@ -345,7 +358,10 @@ async def post_upload_image(
     session_token: Optional[str] = Form(None, description="Optional secret session token"),
 ):
     """Upload an image file, validate magic bytes, extract structured financial tables, and create session context."""
-    file_bytes = await file.read()
+    try:
+        file_bytes = await file.read(VisionConfig.MAX_IMAGE_SIZE_BYTES + 1)
+    finally:
+        await file.close()
     is_valid, error_msg, metadata = validate_image_bytes(
         file_bytes=file_bytes,
         filename=file.filename or "upload.png",
@@ -372,6 +388,8 @@ async def post_upload_image(
         )
 
     c_id = session["conversation_id"]
+    if len(session.get("images", {})) >= 16:
+        raise HTTPException(status_code=429, detail="This conversation has reached its 16-image limit")
     image_id = f"img-{int(time.time())}-{secrets.token_hex(4)}"
 
     # Generate data URL
@@ -380,10 +398,12 @@ async def post_upload_image(
     # Persist image to upload directory
     target_path = save_image_to_disk(file_bytes, image_id, Path(metadata["filename"]).suffix)
 
+    del file_bytes
+
     # Perform deep structured vision extraction
     vision_service = VisionService.get_instance()
     try:
-        structured_desc = vision_service.extract_structured_analysis(data_url)
+        structured_desc = await run_in_threadpool(vision_service.extract_structured_analysis, data_url)
     except Exception as e:
         logger.error(f"Image vision analysis error: {e}")
         structured_desc = "Image uploaded successfully. Detailed table analysis is ready for conversational queries."
@@ -613,7 +633,7 @@ async def extract_document_text(payload: ExtractTextRequest):
     extracted_dir = get_extracted_dir()
 
     try:
-        result = extract_text_from_pdf(
+        result = await run_in_threadpool(extract_text_from_pdf,
             file_path=target_path,
             document_id=doc_id,
             financial_year=financial_year,
@@ -939,7 +959,7 @@ async def post_vector_index(payload: VectorIndexRequest):
     """
     try:
         service = VectorService.get_instance()
-        res = service.index_batch(
+        res = await run_in_threadpool(service.index_batch,
             document_id=payload.document_id,
             document_ids=payload.document_ids,
             financial_year=payload.financial_year,
@@ -997,7 +1017,7 @@ async def post_vector_search(payload: VectorSearchRequest):
     """
     try:
         service = VectorService.get_instance()
-        res = service.similarity_search(
+        res = await run_in_threadpool(service.similarity_search,
             question=payload.question,
             top_k=payload.top_k,
             financial_year=payload.financial_year,
@@ -1016,9 +1036,6 @@ async def post_vector_search(payload: VectorSearchRequest):
 # AI Evaluations Endpoints
 # =========================================================================
 
-from evaluation.evaluation_runner import EvaluationRunner, EvaluationRunOptions
-from evaluation.evaluation_dataset import EvaluationDataset, EvaluationTestCase
-from evaluation.evaluation_report import EvaluationReportGenerator
 
 
 @app.post(
@@ -1032,6 +1049,10 @@ async def post_run_evaluation(payload: EvaluationRunRequest):
     Options allow filtering by sample_size, question_types, financial_year, top_k, and pass_threshold.
     Reuses existing BudgetIQ RAG pipeline and ChromaDB collections.
     """
+    from isolated_jobs import enabled, run
+    if enabled():
+        return await run_in_threadpool(run, "main", "post_run_evaluation", {"payload": payload.model_dump()})
+    from evaluation.evaluation_runner import EvaluationRunner, EvaluationRunOptions
     try:
         runner = EvaluationRunner()
         opts = EvaluationRunOptions(
@@ -1044,7 +1065,7 @@ async def post_run_evaluation(payload: EvaluationRunRequest):
             use_llm_evaluator=payload.use_llm_evaluator,
             mock_chat_generation=payload.mock_chat_generation,
         )
-        report = runner.run_batch(options=opts)
+        report = await run_in_threadpool(runner.run_batch, options=opts)
         return report
     except Exception as e:
         logger.error(f"Evaluation run failed: {e}")
@@ -1058,6 +1079,7 @@ async def post_run_evaluation(payload: EvaluationRunRequest):
 )
 async def get_evaluation_results(limit: int = Query(20, ge=1, le=100)):
     """Retrieve historical evaluation run summaries with scores and metrics."""
+    from evaluation.evaluation_runner import EvaluationRunner
     try:
         runner = EvaluationRunner()
         runs = runner.list_previous_runs(limit=limit)
@@ -1073,6 +1095,7 @@ async def get_evaluation_results(limit: int = Query(20, ge=1, le=100)):
 )
 async def get_evaluation_run_detail(run_id: str):
     """Retrieve the full detailed report for a specific evaluation run."""
+    from evaluation.evaluation_runner import EvaluationRunner
     try:
         runner = EvaluationRunner()
         report = runner.get_run_by_id(run_id)
@@ -1099,6 +1122,7 @@ async def get_evaluation_dataset(
     limit: Optional[int] = Query(None, ge=1, le=100),
 ):
     """Retrieve the curated benchmark evaluation dataset test cases and metadata."""
+    from evaluation.evaluation_dataset import EvaluationDataset
     try:
         dataset = EvaluationDataset()
         types = [question_type] if question_type else None
@@ -1119,6 +1143,11 @@ async def get_evaluation_dataset(
 )
 async def post_evaluate_single(payload: EvaluationSingleRequest):
     """Run evaluation for a single benchmark or custom question."""
+    from isolated_jobs import enabled, run
+    if enabled():
+        return await run_in_threadpool(run, "main", "post_evaluate_single", {"payload": payload.model_dump()})
+    from evaluation.evaluation_runner import EvaluationRunner
+    from evaluation.evaluation_dataset import EvaluationTestCase
     try:
         runner = EvaluationRunner()
         if payload.test_id:
@@ -1144,7 +1173,7 @@ async def post_evaluate_single(payload: EvaluationSingleRequest):
                 is_sufficient=True,
             )
 
-        res = runner.run_single(
+        res = await run_in_threadpool(runner.run_single,
             test_case=tc,
             top_k=payload.top_k,
             mock_chat_generation=payload.mock_chat_generation,
@@ -1164,6 +1193,8 @@ async def post_evaluate_single(payload: EvaluationSingleRequest):
 )
 async def get_evaluation_report_markdown(run_id: str):
     """Generate and return GitHub Flavored Markdown for an evaluation run."""
+    from evaluation.evaluation_runner import EvaluationRunner
+    from evaluation.evaluation_report import EvaluationReportGenerator
     try:
         runner = EvaluationRunner()
         report = runner.get_run_by_id(run_id)
