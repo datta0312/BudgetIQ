@@ -8,12 +8,15 @@ Provides:
 
 import os
 import re
+import threading
 import time
 import logging
 from typing import Dict, Any, List, Optional
 from dotenv import load_dotenv
 from pathlib import Path
 from runtime_resources import serialized_model_work
+from perf_timing import record_stage, log_stage_event, elapsed_ms
+from groq_transport import complete, GroqUnavailable
 
 from vision.config import VisionConfig
 
@@ -46,13 +49,32 @@ EXTRACTION_SYSTEM_INSTRUCTION = (
 )
 
 
+_VISION_CLIENT_LOCK = threading.Lock()
+_cached_vision_client = None
+_cached_vision_cls = None
+_cached_vision_key = None
+
+
 def get_groq_vision_client():
-    """Create and return a configured Groq client."""
+    """Create and reuse a configured Groq HTTP keep-alive client."""
+    global _cached_vision_client, _cached_vision_cls, _cached_vision_key
     from groq import Groq
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not configured in backend/.env")
-    return Groq(api_key=api_key, timeout=45.0)
+    with _VISION_CLIENT_LOCK:
+        if (
+            _cached_vision_client is not None
+            and _cached_vision_cls is Groq
+            and _cached_vision_key == api_key
+        ):
+            return _cached_vision_client
+        client = Groq(api_key=api_key, timeout=6.0, max_retries=0)
+        if getattr(Groq, "__module__", "").startswith("groq"):
+            _cached_vision_client = client
+            _cached_vision_cls = Groq
+            _cached_vision_key = api_key
+        return client
 
 
 class VisionService:
@@ -66,7 +88,6 @@ class VisionService:
             cls._instance = cls()
         return cls._instance
 
-    @serialized_model_work
     def extract_structured_analysis(self, image_data_url: str) -> str:
         """Call Groq vision model to produce a detailed markdown extraction of the image."""
         client = get_groq_vision_client()
@@ -74,7 +95,9 @@ class VisionService:
 
         try:
             logger.info(f"Extracting structured table/chart data with vision model '{model_name}'...")
-            completion = client.chat.completions.create(
+            log_stage_event("vision_extraction_groq_start", f"model={model_name}")
+            t_vis_ext = time.perf_counter()
+            completion = complete(client,
                 model=model_name,
                 messages=[
                     {"role": "system", "content": EXTRACTION_SYSTEM_INSTRUCTION},
@@ -89,13 +112,15 @@ class VisionService:
                 temperature=0.1,
                 max_tokens=1024,
             )
+            record_stage("vision_extraction_groq", elapsed_ms(t_vis_ext))
             analysis = (completion.choices[0].message.content or "").strip()
             return analysis or "No structured data could be extracted from this image."
+        except GroqUnavailable:
+            raise
         except Exception as e:
             logger.error(f"Structured vision extraction failed: {e}")
             raise RuntimeError(f"Vision model extraction failed: {str(e)}") from e
 
-    @serialized_model_work
     def answer_multiturn_query(
         self,
         question: str,
@@ -140,6 +165,7 @@ class VisionService:
         prompt_text = "\n".join(prompt_parts)
 
         # Materialize only the selected image for this request, never all session images.
+        t_img_load = time.perf_counter()
         from vision.image_processor import format_data_url
         data_url = image_context.get("data_url")  # Legacy sessions remain readable.
         if not data_url:
@@ -149,6 +175,7 @@ class VisionService:
             if image_path.stat().st_size > VisionConfig.MAX_IMAGE_SIZE_BYTES:
                 raise RuntimeError("Stored image exceeds the configured upload size limit.")
             data_url = format_data_url(image_path.read_bytes(), image_context["mime_type"])
+        record_stage("vision_image_load_base64", elapsed_ms(t_img_load))
 
         # Current user turn passes both prompt text and the original image data URL
         messages.append({
@@ -160,18 +187,23 @@ class VisionService:
         })
 
         try:
-            logger.info(f"Generating vision answer for '{question[:40]}...' using '{model_name}'")
-            completion = client.chat.completions.create(
+            logger.info(f"Generating vision answer using '{model_name}'")
+            log_stage_event("vision_groq_start", f"model={model_name}")
+            t_vis_gen = time.perf_counter()
+            completion = complete(client,
                 model=model_name,
                 messages=messages,
                 temperature=0.2,
                 max_tokens=800,
             )
+            record_stage("vision_groq_generation", elapsed_ms(t_vis_gen))
             raw_answer = (completion.choices[0].message.content or "").strip()
             # Clean accidental raw chunk ID mentions
             cleaned = re.sub(r'\(?\b[Cc]hunk\s*ID:\s*[a-zA-Z0-9_\-]+\)?', '', raw_answer)
             cleaned = re.sub(r'\b(?:bs|bag|key|rec|fb|afs)-\d{4}-\d{2}-c\d{4}\b', '', cleaned, flags=re.IGNORECASE)
             return cleaned.strip() or "I was unable to answer based on the provided image."
+        except GroqUnavailable:
+            raise
         except Exception as e:
             logger.error(f"Vision answer generation failed: {e}")
             raise RuntimeError(f"Failed to generate vision answer: {str(e)}") from e

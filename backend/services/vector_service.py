@@ -12,7 +12,9 @@ import json
 import logging
 import os
 import threading
+import time
 from runtime_resources import serialized_model_work, log_memory
+from perf_timing import record_stage, elapsed_ms
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
@@ -63,6 +65,7 @@ class VectorService:
         self._embedding_function = None
         self._collection = None
         self._last_stats = None
+        self._cached_count_for = None
 
     @classmethod
     def get_instance(cls) -> "VectorService":
@@ -156,6 +159,7 @@ class VectorService:
         self._collection = None
         self._embedding_function = None
         self._client = None
+        self._cached_count_for = None
         import gc
         gc.collect()
         if os.name == "posix":
@@ -169,11 +173,17 @@ class VectorService:
     def get_client(self):
         """Return persistent ChromaDB client."""
         if self._client is None:
+            t0 = time.perf_counter()
             try:
                 import chromadb
+                from chromadb.config import Settings
 
                 self.persist_dir.mkdir(parents=True, exist_ok=True)
-                self._client = chromadb.PersistentClient(path=str(self.persist_dir))
+                self._client = chromadb.PersistentClient(
+                    path=str(self.persist_dir),
+                    settings=Settings(anonymized_telemetry=False),
+                )
+                record_stage("chromadb_client_load", elapsed_ms(t0))
             except Exception as e:
                 raise RuntimeError(f"Failed to initialize ChromaDB PersistentClient: {str(e)}") from e
         return self._client
@@ -182,12 +192,14 @@ class VectorService:
     def get_collection(self):
         """Return the persistent ChromaDB collection with embedding function attached."""
         if self._collection is None:
+            t0 = time.perf_counter()
             client = self.get_client()
             ef = self.get_embedding_function()
             self._collection = client.get_collection(
                 name=self.collection_name,
                 embedding_function=ef,
             )
+            record_stage("chromadb_collection_load", elapsed_ms(t0))
         return self._collection
 
     def validate_vector_store(self) -> Dict[str, Any]:
@@ -620,8 +632,12 @@ class VectorService:
             }
 
         collection = self.get_collection()
-        total_records = collection.count()
-
+        if self._cached_count_for is not None and self._cached_count_for[0] is collection:
+            total_records = self._cached_count_for[1]
+        else:
+            total_records = collection.count()
+            if total_records > 0:
+                self._cached_count_for = (collection, total_records)
         if total_records == 0:
             return {
                 "question": clean_question,
@@ -636,6 +652,7 @@ class VectorService:
             }
 
         # Build ChromaDB metadata filter
+        t_fy = time.perf_counter()
         clean_fy = sanitize_filter_value(financial_year)
         clean_doc_type = sanitize_filter_value(doc_type)
 
@@ -660,8 +677,11 @@ class VectorService:
         }
         if where_filter:
             query_params["where"] = where_filter
+        record_stage("fy_filtering", elapsed_ms(t_fy), f"fy={clean_fy or 'all'}")
 
+        t_query = time.perf_counter()
         query_res = collection.query(**query_params)
+        record_stage("vector_search", elapsed_ms(t_query), f"n_results={n_results}")
 
         results: List[Dict[str, Any]] = []
 

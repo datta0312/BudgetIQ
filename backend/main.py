@@ -14,6 +14,8 @@ for _setting in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ.setdefault(_setting, "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 from runtime_resources import log_memory
+from groq_transport import GroqUnavailable
+from perf_timing import start_perf_request, finish_perf_request, record_stage, log_stage_event, elapsed_ms
 from starlette.concurrency import run_in_threadpool
 
 from typing import Optional, List
@@ -136,7 +138,7 @@ async def limit_memory_concurrency(request, call_next):
             return message
 
         request._receive = bounded_receive
-    if request.method != "POST" or request.url.path == "/cache/clear":
+    if request.method != "POST" or request.url.path in ("/cache/clear", "/chat"):
         return await call_next(request)
     if _work_gate.locked():
         busy_reason = f" ({_active_work_label} in progress)" if _active_work_label else ""
@@ -151,9 +153,6 @@ async def limit_memory_concurrency(request, call_next):
             return await call_next(request)
         finally:
             _active_work_label = None
-            from local_onnx import is_onnx_backend, release_session
-            if is_onnx_backend():
-                await run_in_threadpool(release_session)
 
 DEFAULT_ORIGINS = [
     "http://localhost:5173",
@@ -337,8 +336,46 @@ async def get_health():
 )
 async def post_chat(payload: ChatRequest):
     """Receive a budget question and generate a factually grounded answer using Groq and ChromaDB or Multimodal Vision."""
+    global _active_work_label
+    t_endpoint_start = time.perf_counter()
+    req_id, _, perf_tokens = start_perf_request()
+    log_stage_event("request_received", "endpoint=/chat")
+    acquired_gate = False
     try:
+        from services.chat_service import try_get_cached_chat_response
+
+        t_val = time.perf_counter()
         query_text = payload.get_query()
+        record_stage("request_validation", elapsed_ms(t_val))
+
+        # Fast-path text cache hits without waiting behind _work_gate or heavy locks
+        cached_fast = try_get_cached_chat_response(
+            question=query_text,
+            financial_year=payload.financial_year,
+            top_k=payload.top_k or 5,
+            conversation_id=payload.conversation_id,
+            image_id=payload.image_id,
+        )
+        if cached_fast is not None:
+            if payload.session_token:
+                cached_fast["session_token"] = payload.session_token
+            record_stage("total", elapsed_ms(t_endpoint_start))
+            return JSONResponse(content=cached_fast, headers={"X-Request-Id": req_id})
+
+        t_gate = time.perf_counter()
+        try:
+            await asyncio.wait_for(_work_gate.acquire(), timeout=0.1)
+            acquired_gate = True
+            _active_work_label = "/chat"
+        except asyncio.TimeoutError:
+            busy_reason = f" ({_active_work_label} in progress)" if _active_work_label else ""
+            return JSONResponse(
+                status_code=503,
+                headers={"Retry-After": "2", "X-Request-Id": req_id},
+                content={"detail": f"Backend is processing another request{busy_reason}. Please retry shortly."},
+            )
+        record_stage("work_gate_wait", elapsed_ms(t_gate))
+
         response_data = await run_in_threadpool(generate_rag_chat_response,
             question=query_text,
             financial_year=payload.financial_year,
@@ -347,7 +384,12 @@ async def post_chat(payload: ChatRequest):
             image_id=payload.image_id,
             session_token=payload.session_token,
         )
-        return response_data
+        record_stage("total", elapsed_ms(t_endpoint_start))
+        return JSONResponse(content=response_data, headers={"X-Request-Id": req_id})
+    except GroqUnavailable as exc:
+        return JSONResponse(status_code=exc.status_code,
+                            headers={"Retry-After": str(exc.retry_after), "X-Request-Id": req_id},
+                            content={"detail": str(exc)})
     except PermissionError as pe:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -369,6 +411,11 @@ async def post_chat(payload: ChatRequest):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An unexpected error occurred during chat processing. Please try again later.",
         )
+    finally:
+        if acquired_gate:
+            _active_work_label = None
+            _work_gate.release()
+        finish_perf_request(perf_tokens)
 
 
 @app.post(
@@ -383,85 +430,110 @@ async def post_upload_image(
     session_token: Optional[str] = Form(None, description="Optional secret session token"),
 ):
     """Upload an image file, validate magic bytes, extract structured financial tables, and create session context."""
+    t_upload_start = time.perf_counter()
+    req_id, _, perf_tokens = start_perf_request()
+    log_stage_event("request_received", "endpoint=/chat/upload-image")
     try:
-        file_bytes = await file.read(VisionConfig.MAX_IMAGE_SIZE_BYTES + 1)
+        t_read = time.perf_counter()
+        try:
+            file_bytes = await file.read(VisionConfig.MAX_IMAGE_SIZE_BYTES + 1)
+        finally:
+            await file.close()
+        record_stage("image_read", elapsed_ms(t_read), f"bytes={len(file_bytes)}")
+
+        t_val = time.perf_counter()
+        is_valid, error_msg, metadata = validate_image_bytes(
+            file_bytes=file_bytes,
+            filename=file.filename or "upload.png",
+            content_type=file.content_type,
+        )
+        record_stage("image_validation", elapsed_ms(t_val))
+
+        if not is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=error_msg,
+            )
+
+        # Resolve or create conversation session with token validation
+        session_mgr = ImageSessionManager.get_instance()
+        try:
+            session, verified_token = session_mgr.get_or_create_session(
+                conversation_id=conversation_id,
+                session_token=session_token,
+            )
+        except PermissionError as pe:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=str(pe),
+            )
+
+        c_id = session["conversation_id"]
+        if len(session.get("images", {})) >= 16:
+            raise HTTPException(status_code=429, detail="This conversation has reached its 16-image limit")
+        image_id = f"img-{int(time.time())}-{secrets.token_hex(4)}"
+
+        # Generate data URL
+        t_b64 = time.perf_counter()
+        data_url = format_data_url(file_bytes, metadata["mime_type"])
+        record_stage("image_base64_encode", elapsed_ms(t_b64))
+
+        # Persist image to upload directory
+        t_save = time.perf_counter()
+        target_path = save_image_to_disk(file_bytes, image_id, Path(metadata["filename"]).suffix)
+        record_stage("image_disk_save", elapsed_ms(t_save))
+
+        del file_bytes
+
+        # Perform deep structured vision extraction
+        vision_service = VisionService.get_instance()
+        t_vis = time.perf_counter()
+        try:
+            structured_desc = await run_in_threadpool(vision_service.extract_structured_analysis, data_url)
+        except GroqUnavailable as exc:
+            return JSONResponse(status_code=exc.status_code,
+                                headers={"Retry-After": str(exc.retry_after), "X-Request-Id": req_id},
+                                content={"detail": str(exc)})
+        except Exception as e:
+            logger.error(f"Image vision analysis error: {e}")
+            structured_desc = "Image uploaded, but automatic table extraction failed. Ask a question to retry image analysis."
+        record_stage("vision_extraction", elapsed_ms(t_vis))
+
+        # Register image in session
+        session_mgr.register_image(
+            conversation_id=c_id,
+            image_id=image_id,
+            filename=metadata["filename"],
+            mime_type=metadata["mime_type"],
+            file_size=metadata["size_bytes"],
+            sha256=metadata["sha256"],
+            data_url=data_url,
+            file_path=str(target_path),
+            structured_analysis=structured_desc,
+            session_token=verified_token,
+        )
+
+        preview_url = f"/chat/image/{image_id}?session_token={verified_token}"
+        record_stage("upload_total", elapsed_ms(t_upload_start))
+
+        return JSONResponse(
+            content={
+                "image_id": image_id,
+                "conversation_id": c_id,
+                "session_token": verified_token,
+                "filename": metadata["filename"],
+                "mime_type": metadata["mime_type"],
+                "file_size_bytes": metadata["size_bytes"],
+                "width": metadata.get("width"),
+                "height": metadata.get("height"),
+                "structured_description": structured_desc,
+                "preview_url": preview_url,
+                "created_at": time.time(),
+            },
+            headers={"X-Request-Id": req_id},
+        )
     finally:
-        await file.close()
-    is_valid, error_msg, metadata = validate_image_bytes(
-        file_bytes=file_bytes,
-        filename=file.filename or "upload.png",
-        content_type=file.content_type,
-    )
-
-    if not is_valid:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=error_msg,
-        )
-
-    # Resolve or create conversation session with token validation
-    session_mgr = ImageSessionManager.get_instance()
-    try:
-        session, verified_token = session_mgr.get_or_create_session(
-            conversation_id=conversation_id,
-            session_token=session_token,
-        )
-    except PermissionError as pe:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=str(pe),
-        )
-
-    c_id = session["conversation_id"]
-    if len(session.get("images", {})) >= 16:
-        raise HTTPException(status_code=429, detail="This conversation has reached its 16-image limit")
-    image_id = f"img-{int(time.time())}-{secrets.token_hex(4)}"
-
-    # Generate data URL
-    data_url = format_data_url(file_bytes, metadata["mime_type"])
-
-    # Persist image to upload directory
-    target_path = save_image_to_disk(file_bytes, image_id, Path(metadata["filename"]).suffix)
-
-    del file_bytes
-
-    # Perform deep structured vision extraction
-    vision_service = VisionService.get_instance()
-    try:
-        structured_desc = await run_in_threadpool(vision_service.extract_structured_analysis, data_url)
-    except Exception as e:
-        logger.error(f"Image vision analysis error: {e}")
-        structured_desc = "Image uploaded successfully. Detailed table analysis is ready for conversational queries."
-
-    # Register image in session
-    session_mgr.register_image(
-        conversation_id=c_id,
-        image_id=image_id,
-        filename=metadata["filename"],
-        mime_type=metadata["mime_type"],
-        file_size=metadata["size_bytes"],
-        sha256=metadata["sha256"],
-        data_url=data_url,
-        file_path=str(target_path),
-        structured_analysis=structured_desc,
-        session_token=verified_token,
-    )
-
-    preview_url = f"/chat/image/{image_id}?session_token={verified_token}"
-
-    return {
-        "image_id": image_id,
-        "conversation_id": c_id,
-        "session_token": verified_token,
-        "filename": metadata["filename"],
-        "mime_type": metadata["mime_type"],
-        "file_size_bytes": metadata["size_bytes"],
-        "width": metadata.get("width"),
-        "height": metadata.get("height"),
-        "structured_description": structured_desc,
-        "preview_url": preview_url,
-        "created_at": time.time(),
-    }
+        finish_perf_request(perf_tokens)
 
 
 @app.get(

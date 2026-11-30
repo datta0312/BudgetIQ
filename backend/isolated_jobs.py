@@ -39,7 +39,10 @@ def run(module, function, kwargs):
         request = Path(directory) / "request.json"
         response = Path(directory) / "response.json"
         request.write_text(json.dumps({"module": module, "function": function, "kwargs": kwargs}, default=str))
-        env = dict(os.environ, BUDGETIQ_JOB_CHILD="1")
+        # The interactive process retains both sessions between chats. Isolated
+        # batch jobs instead swap sessions: parent + child native allocations
+        # otherwise leave too little headroom in the shared 512 MiB cgroup.
+        env = dict(os.environ, BUDGETIQ_JOB_CHILD="1", ONNX_KEEP_BOTH_SESSIONS="false")
         backend_dir = Path(__file__).resolve().parent
         timeout_secs = max(30, min(int(os.getenv("LOCAL_JOB_TIMEOUT_SECONDS", "180")), 300))
         try:

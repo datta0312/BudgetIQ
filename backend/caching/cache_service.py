@@ -4,7 +4,7 @@ Implements:
 - Deterministic cache key generation combining query, financial year, top_k, reranking settings, model, and versioning.
 - Singleton ResponseCache coordinator managing Redis with automatic in-memory TTL fallback.
 - Granular cache metrics tracking (hits, misses, writes, errors, hit rate).
-- Safe caching filters: skips errors, mocks, and insufficient-information responses.
+- Safe caching filters: skips errors/mocks; source-backed uncertainty has a short TTL.
 """
 
 import re
@@ -188,6 +188,11 @@ class ResponseCache:
             return False
 
         ttl = ttl_seconds if ttl_seconds is not None else CacheConfig.get_ttl()
+        # A genuine, source-backed answer may correctly include uncertainty.
+        # Avoid rerunning the identical retrieval/generation immediately, without
+        # retaining that result for the full normal answer TTL.
+        if self._has_uncertainty(response_data):
+            ttl = min(ttl, 30)
         backend = self.active_backend
 
         try:
@@ -218,7 +223,7 @@ class ResponseCache:
         - Must have a non-empty 'answer'.
         - Mode must be 'rag' (do not cache mock evaluation responses).
         - Must not be an error response.
-        - Must not be an insufficient-information response (per requirement).
+        - Source-backed uncertainty is cached briefly; provider failures are not.
         """
         if not isinstance(response, dict):
             return False
@@ -241,18 +246,20 @@ class ResponseCache:
         if not has_image and not sources:
             return False
 
-        insufficient_phrases = [
-            "do not contain enough information",
-            "cannot be verified from the provided documents",
-            "cannot be determined from the image",
-            "unable to generate an answer",
-            "no relevant budget documents",
-        ]
-        lower_answer = answer.lower()
-        if any(phrase in lower_answer for phrase in insufficient_phrases):
+        if "unable to generate an answer" in answer.lower():
             return False
 
         return True
+
+    @staticmethod
+    def _has_uncertainty(response: Dict[str, Any]) -> bool:
+        phrases = [
+            "do not contain enough information",
+            "cannot be verified from the provided documents",
+            "cannot be determined from the image",
+            "no relevant budget documents",
+        ]
+        return any(phrase in response.get("answer", "").lower() for phrase in phrases)
 
     def delete(self, cache_key: str) -> bool:
         """Delete an entry from active backend."""

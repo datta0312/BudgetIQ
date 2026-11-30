@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { Menu, Eye, MessageSquareText } from 'lucide-react';
 import Sidebar from './components/Sidebar.jsx';
 import ChatPage from './pages/ChatPage.jsx';
@@ -56,6 +56,11 @@ export default function App() {
   const [activeImageId, setActiveImageId] = useState(null);
   const [activeSessionToken, setActiveSessionToken] = useState(sessionToken);
 
+  // Synchronous request-concurrency & stale-response guards
+  const inFlightRef = useRef(false);
+  const requestSeqRef = useRef(0);
+  const abortControllerRef = useRef(null);
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try { localStorage.setItem('budgetiq_theme', theme); } catch {}
@@ -65,6 +70,10 @@ export default function App() {
   useEffect(()=>{ try {const s=JSON.parse(localStorage.getItem('budgetiq_settings')||'null');if(s){if(typeof s.sourcesVisible==='boolean')setSourcesVisible(s.sourcesVisible);if(YEARS.includes(s.defaultYear))setDefaultYear(s.defaultYear);if(s.theme==='light'||s.theme==='dark')setTheme(s.theme);}}catch{} },[]);
 
   const startNewChat = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    requestSeqRef.current += 1;
+    inFlightRef.current = false;
     setActiveId(null);
     setMessages([]);
     setInput('');
@@ -80,11 +89,16 @@ export default function App() {
   const selectConversation = id => {
     const conv=conversations.find(c=>c.id===id);
     if(!conv)return;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    requestSeqRef.current += 1;
+    inFlightRef.current = false;
     setActiveId(id);
     setMessages(conv.messages || []);
     setSelectedYear(conv.year || 'All Years');
     setPage('chat');
     setInput('');
+    setLoading(false);
     // Clear image state when switching conversation
     setPendingImage(null);
     setActiveImageId(null);
@@ -103,14 +117,30 @@ export default function App() {
 
   const ask = async (question, imageFile) => {
     const text = (question ?? input).trim();
-    // Need either text or an image (or both)
-    if ((!text && !imageFile) || loading) return;
+    const imageToSend = imageFile || pendingImage;
+    // Need either text or an image (or both); synchronously block duplicate submits
+    if ((!text && !imageToSend) || inFlightRef.current || loading) return;
+
+    inFlightRef.current = true;
+    const requestSeq = ++requestSeqRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const clickedAt = performance.now();
+    const perfLog = (stage, extra = {}) => {
+      console.info('[PERF_UI]', {
+        seq: requestSeq,
+        stage,
+        elapsed_ms: Number((performance.now() - clickedAt).toFixed(2)),
+        ...extra,
+      });
+    };
+    perfLog('click_send');
 
     const currentId = activeId || `conversation-${Date.now()}`;
     const existing = conversations.find(c => c.id === currentId);
 
     // Build user message — include image preview if present
-    const imageToSend = imageFile || pendingImage;
     const userMessage = {
       id: newId(),
       role: 'user',
@@ -143,9 +173,15 @@ export default function App() {
         formData.append('conversation_id', currentId);
         formData.append('session_token', currentSessionToken);
 
+        perfLog('image_upload_start');
         const uploadResp = await fetch(`${API_BASE_URL}/chat/upload-image`, {
           method: 'POST',
           body: formData,
+          signal: controller.signal,
+        });
+        perfLog('image_upload_headers', {
+          status: uploadResp.status,
+          request_id: uploadResp.headers.get('X-Request-Id') || undefined,
         });
 
         if (!uploadResp.ok) {
@@ -158,6 +194,8 @@ export default function App() {
         }
 
         const uploadData = await uploadResp.json();
+        perfLog('image_upload_done');
+        if (requestSeq !== requestSeqRef.current) return;
         imageId = uploadData.image_id;
         currentSessionToken = uploadData.session_token || currentSessionToken;
         setActiveImageId(imageId);
@@ -173,10 +211,19 @@ export default function App() {
         session_token: currentSessionToken,
       };
 
+      const chatSendAt = performance.now();
+      perfLog('request_start');
       const response = await fetch(`${API_BASE_URL}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      const backendRequestId = response.headers.get('X-Request-Id') || undefined;
+      perfLog('first_response_received', {
+        status: response.status,
+        request_id: backendRequestId,
+        network_ttfb_ms: Number((performance.now() - chatSendAt).toFixed(2)),
       });
 
       if (!response.ok) {
@@ -193,6 +240,12 @@ export default function App() {
       }
 
       const data = await response.json();
+      perfLog('full_response_received', {
+        request_id: backendRequestId,
+        chat_roundtrip_ms: Number((performance.now() - chatSendAt).toFixed(2)),
+      });
+      if (requestSeq !== requestSeqRef.current) return;
+
       const assistantMessage = {
         id: newId(),
         role: 'assistant',
@@ -212,7 +265,9 @@ export default function App() {
         setConversations(prev => prev.map(c => c.id === currentId ? { ...c, year: selectedYear, messages: updated } : c));
         return updated;
       });
+      perfLog('total_frontend_wait', { request_id: backendRequestId });
     } catch (err) {
+      if (err.name === 'AbortError' || requestSeq !== requestSeqRef.current) return;
       const isConnectionError = err.name === 'TypeError' || err.message?.includes('Failed to fetch') || err.message?.includes('NetworkError');
       const errorText = isConnectionError
         ? `⚠️ Unable to reach BudgetIQ at ${API_BASE_URL || window.location.origin}. The server may be starting or temporarily unavailable. Please try again shortly.\n\nIf this persists, check the backend deployment logs, the frontend's VITE_API_BASE_URL, and the backend's CORS_ORIGINS setting. Image uploads require the same reachable backend as text chat.`
@@ -233,8 +288,13 @@ export default function App() {
         setConversations(prev => prev.map(c => c.id === currentId ? { ...c, year: selectedYear, messages: updated } : c));
         return updated;
       });
+      perfLog('request_error', { error: err.message });
     } finally {
-      setLoading(false);
+      if (requestSeq === requestSeqRef.current) {
+        abortControllerRef.current = null;
+        inFlightRef.current = false;
+        setLoading(false);
+      }
     }
   };
 

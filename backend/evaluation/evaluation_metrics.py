@@ -160,13 +160,14 @@ class EvaluationMetricsCalculator:
         if not self.use_llm_evaluator:
             return None
         try:
-            from services.chat_service import get_groq_config
+            from services.chat_service import get_groq_config, _get_groq_client
+            from groq_transport import complete
             from groq import Groq
             api_key, model_name = get_groq_config()
             if not api_key:
                 return None
-            client = Groq(api_key=api_key, timeout=25.0)
-            response = client.chat.completions.create(
+            client = _get_groq_client(Groq, api_key)
+            response = complete(client,
                 model=model_name,
                 messages=[
                     {"role": "system", "content": system_prompt + "\nYou MUST return valid, parseable JSON only."},

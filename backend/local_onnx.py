@@ -1,14 +1,17 @@
 """Torch-free inference for the existing, locally exported MiniLM models.
 
-Only one ORT session is resident at a time. Model files are never downloaded here.
+Keeps validated ONNX Runtime sessions cached across HTTP requests for low latency,
+and releases them cleanly before isolated subprocess jobs. Model files are never downloaded here.
 Export and compatibility validation are offline/build-time operations.
 """
 import hashlib
 import json
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
+import time
 from runtime_resources import serialized_model_work
+from perf_timing import record_stage, log_stage_event, elapsed_ms
 
 ROOT = Path(__file__).resolve().parent
 MODELS = {
@@ -16,6 +19,7 @@ MODELS = {
     "reranking": "cross-encoder/ms-marco-MiniLM-L-6-v2",
 }
 _active = None
+_sessions: dict[tuple[str, str], Any] = {}
 _tokenizers = {}
 _verified = set()
 
@@ -117,6 +121,7 @@ def model_dir(kind):
 def release_session():
     global _active
     _active = None
+    _sessions.clear()
     import gc
     gc.collect()
     # glibc can retain freed native buffers after a large request.
@@ -131,11 +136,28 @@ def release_session():
 def _session(kind):
     global _active
     variant = os.getenv("ONNX_VARIANT", "fp32")
-    verify_onnx_model_ready(kind)
+    t_chk = time.perf_counter()
     key = (kind, variant)
-    if _active is not None and _active[0] == key:
-        return _active[1]
-    release_session()
+    already_loaded = key in _sessions
+    if already_loaded:
+        # Lightweight existence guard in case files or variant changed on disk
+        compat_exists = (ROOT / "onnx_compatibility.json").exists()
+        model_exists = (model_dir(kind) / "onnx" / f"model_{variant}.onnx").exists()
+        if not (compat_exists and model_exists):
+            _sessions.pop(key, None)
+            already_loaded = False
+    chk_stage = "onnx_embedding_session_check" if kind == "embedding" else "onnx_reranker_session_check"
+    record_stage(chk_stage, elapsed_ms(t_chk), f"resident={str(already_loaded).lower()}")
+    if already_loaded:
+        session = _sessions[key]
+        _active = (key, session)
+        return session
+
+    verify_onnx_model_ready(kind)
+    t_load = time.perf_counter()
+    keep_both = os.getenv("ONNX_KEEP_BOTH_SESSIONS", "true").strip().lower() in ("true", "1", "yes")
+    if not keep_both:
+        release_session()
     directory = model_dir(kind)
     manifest = json.loads((directory / "onnx" / "manifest.json").read_text())
     report = json.loads((ROOT / "onnx_compatibility.json").read_text())
@@ -155,20 +177,25 @@ def _session(kind):
         _verified.add(key)
     import onnxruntime as ort
     options = ort.SessionOptions()
-    options.intra_op_num_threads = 1
+    omp_threads = os.getenv("OMP_NUM_THREADS", "").strip()
+    intra_threads = max(1, min(int(omp_threads), 4)) if omp_threads.isdigit() else max(1, min(os.cpu_count() or 1, 2))
+    options.intra_op_num_threads = intra_threads
     options.inter_op_num_threads = 1
     options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     options.enable_cpu_mem_arena = False
-    options.enable_mem_pattern = False
-    # Avoid transformer graph rewriting allocating a second packed weight copy.
-    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+    options.enable_mem_pattern = True
+    # Enable operator fusion (Attention/LayerNorm/GELU) without full layout copies.
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_EXTENDED
     session = ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
     # ORT has deserialized the weights. Keeping a second copy in Linux's file
     # cache counts against the same container limit without helping inference.
     if hasattr(os, "posix_fadvise"):
         with path.open("rb") as source:
             os.posix_fadvise(source.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+    _sessions[key] = session
     _active = (key, session)
+    load_stage = "embedding_model_load" if kind == "embedding" else "reranker_model_load"
+    record_stage(load_stage, elapsed_ms(t_load), f"variant={variant}")
     return session
 
 
@@ -196,20 +223,35 @@ def infer(kind, texts, batch_size=1):
     if not texts:
         return np.empty((0, 384), dtype=np.float32) if kind == "embedding" else np.empty(0)
     session = _session(kind)
-    output = []
-    for offset in range(0, len(texts), max(1, min(batch_size, 8))):
-        inputs = tokenize(kind, texts[offset:offset + max(1, min(batch_size, 8))])
-        values = session.run(None, inputs)[0]
-        if kind == "embedding":
-            # Original model: masked mean pooling followed by L2 normalization.
-            mask = inputs["attention_mask"][..., None].astype(np.float32)
-            pooled = (values * mask).sum(axis=1) / np.maximum(mask.sum(axis=1), 1e-9)
-            values = pooled / np.maximum(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12)
-        else:
-            # Saved cross encoder explicitly uses Identity, not sigmoid.
-            values = values.reshape(-1)
-        output.append(values)
-    return np.concatenate(output)
+    t_infer = time.perf_counter()
+    step = max(1, min(batch_size, 8))
+    if kind == "reranking" and len(texts) > 1 and step > 1:
+        # Sort pairs by total char length so mini-batches have minimal [PAD] tokens, then restore order.
+        order = sorted(range(len(texts)), key=lambda idx: len(str(texts[idx][0])) + len(str(texts[idx][1])))
+        result = np.empty(len(texts), dtype=np.float32)
+        for offset in range(0, len(order), step):
+            batch_idx = order[offset:offset + step]
+            inputs = tokenize(kind, [texts[i] for i in batch_idx])
+            values = session.run(None, inputs)[0].reshape(-1)
+            result[batch_idx] = values
+    else:
+        output = []
+        for offset in range(0, len(texts), step):
+            inputs = tokenize(kind, texts[offset:offset + step])
+            values = session.run(None, inputs)[0]
+            if kind == "embedding":
+                # Original model: masked mean pooling followed by L2 normalization.
+                mask = inputs["attention_mask"][..., None].astype(np.float32)
+                pooled = (values * mask).sum(axis=1) / np.maximum(mask.sum(axis=1), 1e-9)
+                values = pooled / np.maximum(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12)
+            else:
+                # Saved cross encoder explicitly uses Identity, not sigmoid.
+                values = values.reshape(-1)
+            output.append(values)
+        result = np.concatenate(output)
+    infer_stage = "embedding" if kind == "embedding" else "reranking_inference"
+    record_stage(infer_stage, elapsed_ms(t_infer), f"items={len(texts)} batch_size={step}")
+    return result
 
 
 class Embeddings:

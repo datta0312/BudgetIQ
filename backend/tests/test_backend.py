@@ -210,8 +210,9 @@ class TestBudgetIQAPI(unittest.TestCase):
                 "/chat",
                 json={"question": "What is the deficit?", "top_k": 2},
             )
-            self.assertEqual(response.status_code, 503)
-            self.assertIn("rate limit exceeded", response.json().get("detail", "").lower())
+            self.assertEqual(response.status_code, 429)
+            self.assertIn("temporarily rate-limited", response.json().get("detail", "").lower())
+            self.assertIn("Retry-After", response.headers)
 
     # 6. Additional Pre-Deployment Rigorous Tests
     def test_get_document_pdf_valid_downloaded(self):

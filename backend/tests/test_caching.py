@@ -164,8 +164,8 @@ class TestResponseCacheCoordinator(unittest.TestCase):
         self.assertEqual(metrics["misses"], 1)
         self.assertEqual(metrics["hits"], 0)
 
-    def test_does_not_cache_insufficient_information(self):
-        # Empty sources or insufficient info disclaimer should NOT be cached
+    def test_no_source_answers_are_skipped_but_grounded_uncertainty_has_short_ttl(self):
+        # Empty sources are not cached. Real source-backed caveats use 30s TTL.
         resp_no_sources = {
             "question": "Historical budget from 1950?",
             "answer": "No relevant data found.",
@@ -180,7 +180,10 @@ class TestResponseCacheCoordinator(unittest.TestCase):
             "sources": [{"doc": "Budget Speech"}],
             "mode": "rag",
         }
-        self.assertFalse(self.cache.should_cache_response(resp_insufficient))
+        self.assertTrue(self.cache.should_cache_response(resp_insufficient))
+        with patch.object(self.cache.active_backend, "set", return_value=True) as store:
+            self.assertTrue(self.cache.set_response("uncertain", resp_insufficient))
+            self.assertEqual(store.call_args.kwargs["ttl_seconds"], 30)
 
     def test_does_not_cache_mock_or_error(self):
         mock_resp = {

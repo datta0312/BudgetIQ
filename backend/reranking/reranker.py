@@ -217,6 +217,8 @@ class CrossEncoderReranker:
             pairs.append((question, text))
 
         # Score all pairs in bounded batches
+        # Measured with all 20 candidates: batch 1 is faster on one CPU thread
+        # and uses less transient memory; model and ranking are unchanged.
         default_batch = "1" if is_onnx_backend() else "2"
         batch_size = max(1, int(os.getenv("RERANKING_BATCH_SIZE", default_batch)))
         t0 = time.perf_counter()
