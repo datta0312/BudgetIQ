@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupSources, cleanAnswerText } from './src/utils/citationUtils.js';
+import { groupSources, cleanAnswerText, sanitizeUserError } from './src/utils/citationUtils.js';
 
 test('groupSources consolidates chunks from the same document with unique, sorted pages', () => {
   const mockChunks = [
@@ -188,4 +188,18 @@ test('cleanAnswerText preserves Indian Rupee currency symbols and financial numb
   assert.ok(cleaned.includes('₹64,180 crore'), 'Must preserve currency symbol and exact number');
   assert.ok(cleaned.includes('4.5% of GDP'), 'Must preserve percentage and GDP text');
   assert.ok(!cleaned.includes('bs-2021-22-c0018'), 'Must scrub chunk ID');
+});
+
+test('sanitizeUserError hides provider names, HTTP 429, and rate-limit details', () => {
+  const hidden = [
+    'Groq API rate limit 429 exceeded',
+    'Gemini quota exhausted: retry in 30s',
+    'OpenRouter too many requests',
+  ];
+  for (const raw of hidden) {
+    const out = sanitizeUserError(raw);
+    assert.ok(!/groq|gemini|openrouter|429|rate.?limit/i.test(out), `Leaked provider info: ${out}`);
+    assert.ok(out.includes('temporarily busy'), `Expected neutral message, got: ${out}`);
+  }
+  assert.equal(sanitizeUserError('Please enter a budget question.'), 'Please enter a budget question.');
 });

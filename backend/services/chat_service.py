@@ -20,7 +20,21 @@ from typing import Dict, Any, List, Optional
 from dotenv import load_dotenv
 from runtime_resources import serialized_model_work
 from perf_timing import record_stage, log_stage_event, elapsed_ms
-from groq_transport import complete, check_available, GroqUnavailable
+from groq_transport import (
+    complete,
+    complete_with_schedule,
+    stream_complete,
+    stream_complete_with_schedule,
+    check_available,
+    GroqUnavailable,
+)
+from services.llm_router import (
+    complete_with_provider_fallback,
+    stream_with_provider_fallback,
+    AllProvidersUnavailable,
+    NonRecoverableProviderError,
+    get_provider_configs,
+)
 
 from services.vector_service import VectorService, sanitize_filter_value
 from reranking.config import RerankingConfig
@@ -449,43 +463,39 @@ def generate_rag_chat_response(
         except ValueError:
             max_tokens = 512
 
-        client = _get_groq_client(Groq, api_key)
-        use_stream = getattr(Groq, "__module__", "").startswith("groq")
-        log_stage_event("groq_request_start", f"model={model_name} max_tokens={max_tokens} stream={str(use_stream).lower()}")
-        t_groq = time.perf_counter()
         messages = [
             {"role": "system", "content": SYSTEM_INSTRUCTION},
             {"role": "user", "content": user_prompt},
         ]
 
-        options = dict(model=model_name, messages=messages, temperature=0.2, max_tokens=max_tokens)
-        if use_stream:
-            # Installed Groq SDK streams usage in x_groq; it does not accept
-            # stream_options. Do not probe unsupported kwargs by calling twice.
-            options.update(stream=True)
-        chat_completion = complete(client, **options)
-        usage = getattr(chat_completion, "usage", None)
-        answer = (chat_completion.choices[0].message.content or "").strip()
+        log_stage_event("groq_request_start", f"model={model_name} max_tokens={max_tokens} stream=true")
+        t_groq = time.perf_counter()
+        res_llm = complete_with_provider_fallback(
+            messages=messages,
+            temperature=0.2,
+            max_tokens=max_tokens,
+            requires_vision=False,
+            primary_groq_key=api_key,
+            primary_groq_model=model_name,
+            groq_client_factory=lambda k: _get_groq_client(Groq, k),
+        )
+        model_name = res_llm.get("model") or model_name
+        usage = res_llm.get("usage")
+        answer = (res_llm.get("text") or "").strip()
 
         usage_extra = (
-            f"prompt_tokens={getattr(usage, 'prompt_tokens', 0)} completion_tokens={getattr(usage, 'completion_tokens', 0)}"
-            if usage
+            f"prompt_tokens={usage.get('prompt_tokens', 0)} completion_tokens={usage.get('completion_tokens', 0)}"
+            if isinstance(usage, dict)
             else ""
         )
         record_stage("groq_generation", elapsed_ms(t_groq), usage_extra)
-        if not answer:
-            answer = "I was unable to generate an answer from the retrieved budget documents."
+        answer = _clean_rag_answer(answer)
 
-        # Clean any accidental raw chunk ID mentions and redundant Source: citation prefixes/suffixes
-        answer = re.sub(r'\(?\b[Cc]hunk\s*ID:\s*[a-zA-Z0-9_\-]+\)?', '', answer)
-        answer = re.sub(r'\b(?:bs|bag|key|rec|fb|afs)-\d{4}-\d{2}-c\d{4}\b', '', answer, flags=re.IGNORECASE)
-        answer = re.sub(r'(?:\*\*)?(?:Source|Sources):\s*(?:\*\*)?[A-Z0-9][a-zA-Z0-9\s—–\-,;]+(?:Page|Pages)\s*\d+[^.\n]*\.?', '', answer, flags=re.IGNORECASE)
-        answer = re.sub(r'(?:\r?\n|^)\s*(?:\*\*)?(?:Source|Sources):\s*(?:\*\*)?.*$', '', answer, flags=re.IGNORECASE | re.MULTILINE)
-        answer = re.sub(r'\(\s*\)', '', answer)
-        answer = re.sub(r' +', ' ', answer).strip()
-
-    except GroqUnavailable:
+    except (GroqUnavailable, AllProvidersUnavailable):
         raise
+    except NonRecoverableProviderError as nrpe:
+        logger.error(f"Non-recoverable provider error: {nrpe}")
+        raise RuntimeError(str(nrpe)) from nrpe
     except RateLimitError as rle:
         logger.error(f"Groq rate limit error: {rle}")
         raise RuntimeError(
@@ -562,6 +572,403 @@ def generate_rag_chat_response(
         cache.set_response(cache_key, response_payload)
 
     return response_payload
+
+
+def _clean_rag_answer(raw_answer: str) -> str:
+    """Remove accidental raw chunk IDs and redundant Source: prefixes/trailers."""
+    answer = (raw_answer or "").strip()
+    if not answer:
+        return "I was unable to generate an answer from the retrieved budget documents."
+    answer = re.sub(r'\(?\b[Cc]hunk\s*ID:\s*[a-zA-Z0-9_\-]+\)?', '', answer)
+    answer = re.sub(r'\b(?:bs|bag|key|rec|fb|afs)-\d{4}-\d{2}-c\d{4}\b', '', answer, flags=re.IGNORECASE)
+    answer = re.sub(r'(?:\*\*)?(?:Source|Sources):\s*(?:\*\*)?[A-Z0-9][a-zA-Z0-9\s—–\-,;]+(?:Page|Pages)\s*\d+[^.\n]*\.?', '', answer, flags=re.IGNORECASE)
+    answer = re.sub(r'(?:\r?\n|^)\s*(?:\*\*)?(?:Source|Sources):\s*(?:\*\*)?.*$', '', answer, flags=re.IGNORECASE | re.MULTILINE)
+    answer = re.sub(r'\(\s*\)', '', answer)
+    return re.sub(r' +', ' ', answer).strip()
+
+
+def _format_source_items(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Format retrieved/reranked chunks into UI SourceItem dicts."""
+    source_items: List[Dict[str, Any]] = []
+    for c in chunks:
+        doc_title = c.get("title") or c.get("document_id") or "Union Budget Document"
+        page_val = c.get("page_number")
+        page_str = f"Page {page_val}" if page_val is not None else "Document chunk"
+        raw_text = c.get("text", "").strip()
+        excerpt_snippet = (
+            raw_text[:280].rsplit(" ", 1)[0] + "…"
+            if len(raw_text) > 280
+            else raw_text
+        )
+        source_items.append({
+            "doc": doc_title,
+            "year": c.get("financial_year"),
+            "page": page_str,
+            "page_number": page_val,
+            "excerpt": excerpt_snippet,
+            "text": raw_text,
+            "chunk_id": c.get("chunk_id"),
+            "document_id": c.get("document_id"),
+            "doc_type": c.get("doc_type"),
+            "similarity_score": c.get("similarity_score"),
+            "cross_encoder_score": c.get("cross_encoder_score"),
+        })
+    return source_items
+
+
+def _build_rag_prompt(clean_question: str, chunks: List[Dict[str, Any]]) -> str:
+    """Construct compact, deduplicated, grounded RAG prompt from reranked chunks."""
+    max_chunk_chars = max(400, int(os.getenv("MAX_PROMPT_CHUNK_CHARS", "850")))
+    context_blocks: List[str] = []
+    seen_ids = set()
+    seen_texts = set()
+    idx_out = 0
+    for chunk in chunks:
+        cid = chunk.get("chunk_id")
+        raw_text = re.sub(r"\s+", " ", chunk.get("text", "")).strip()
+        if not raw_text:
+            continue
+        norm_key = raw_text[:180].lower()
+        if (cid and cid in seen_ids) or norm_key in seen_texts:
+            continue
+        if cid:
+            seen_ids.add(cid)
+        seen_texts.add(norm_key)
+        idx_out += 1
+        title = chunk.get("title") or chunk.get("document_id") or "Budget Document"
+        fy_val = chunk.get("financial_year") or "Unknown"
+        page = chunk.get("page_number")
+        page_str = f"Page {page}" if page is not None else "Section"
+        if len(raw_text) > max_chunk_chars:
+            raw_text = raw_text[:max_chunk_chars].rsplit(" ", 1)[0] + "…"
+        context_blocks.append(f"[{idx_out}] {title} (FY {fy_val}, {page_str}):\n{raw_text}")
+    context_str = "\n\n".join(context_blocks)
+    return (
+        f"Official Union Budget excerpts:\n\n"
+        f"{context_str}\n\n"
+        f"Question: {clean_question}\n\n"
+        f"Provide a clear, factual answer grounded strictly in the excerpts above. "
+        f"Do not output a 'Source:' or 'Sources:' citation line."
+    )
+
+
+def iter_rag_chat_stream(
+    question: str,
+    financial_year: Optional[str] = None,
+    top_k: int = 5,
+    use_reranking: Optional[bool] = None,
+    use_cache: Optional[bool] = None,
+    conversation_id: Optional[str] = None,
+    image_id: Optional[str] = None,
+    session_token: Optional[str] = None,
+    status_cb=None,
+    cancel_event=None,
+    wait_budget_s: Optional[float] = None,
+):
+    """Run existing RAG/Vision retrieval, then stream Groq tokens progressively.
+
+    Yields (event_name, payload_dict) tuples: ('meta', ...), ('token', ...), ('done', ...).
+    """
+    t_total_start = time.perf_counter()
+    clean_question = question.strip() if question else ""
+    if not clean_question:
+        raise ValueError("Question cannot be empty or contain only whitespace.")
+
+    api_key, model_name = get_groq_config()
+    clean_fy = sanitize_filter_value(financial_year)
+
+    image_context = None
+    session_turns = []
+    if conversation_id:
+        try:
+            from vision.session_store import ImageSessionManager
+            mgr = ImageSessionManager.get_instance()
+            image_context = mgr.get_image_context(
+                conversation_id=conversation_id,
+                image_id=image_id,
+                session_token=session_token,
+            )
+            if image_context:
+                raw_session = mgr.store.get(conversation_id)
+                session_turns = raw_session.get("turns", []) if raw_session else []
+        except PermissionError:
+            raise
+        except Exception as e:
+            logger.warning(f"Error checking image session context: {e}")
+
+    reranking_on = RerankingConfig.RERANKING_ENABLED if use_reranking is None else bool(use_reranking)
+    cache_on = CacheConfig.CACHE_ENABLED if use_cache is None else bool(use_cache)
+    cache_key: Optional[str] = None
+
+    if cache_on:
+        t_cache = time.perf_counter()
+        cache_key = generate_cache_key(
+            question=clean_question,
+            financial_year=clean_fy,
+            top_k=top_k,
+            use_reranking=reranking_on,
+            reranking_model=RerankingConfig.CROSS_ENCODER_MODEL if reranking_on else None,
+            reranking_final_k=RerankingConfig.get_final_k() if reranking_on else None,
+            model_name=model_name,
+            conversation_history=session_turns if image_context else None,
+            image_id=image_context.get("image_id") if image_context else None,
+            image_hash=image_context.get("sha256") if image_context else None,
+        )
+        cached_resp = get_cache_instance().get_response(cache_key)
+        record_stage("cache_lookup", elapsed_ms(t_cache), f"hit={str(cached_resp is not None).lower()}")
+        if cached_resp is not None:
+            res = dict(cached_resp)
+            res["cached"] = True
+            res["cache_hit"] = True
+            res["response_time_seconds"] = round(time.perf_counter() - t_total_start, 4)
+            if conversation_id:
+                res["conversation_id"] = conversation_id
+            if session_token:
+                res["session_token"] = session_token
+            yield "meta", {"cached": True, "mode": res.get("mode", "rag"), "model": res.get("model", model_name)}
+            if res.get("answer"):
+                yield "token", {"token": res["answer"]}
+            yield "done", res
+            return
+
+    # Path A: Multimodal Vision streaming
+    if image_context:
+        from vision.vision_service import VisionService
+        from vision.config import VisionConfig
+        from vision.session_store import ImageSessionManager
+
+        rag_chunks = []
+        if clean_fy or any(kw in clean_question.lower() for kw in ["budget", "official", "speech", "fy", "allocation", "target"]):
+            try:
+                vs = VectorService.get_instance()
+                search_res = vs.similarity_search(question=clean_question, top_k=3, financial_year=clean_fy)
+                rag_chunks = search_res.get("results", [])
+            except Exception:
+                rag_chunks = []
+
+        source_items = _format_source_items(rag_chunks)
+        vision_service = VisionService.get_instance()
+        yield "meta", {"cached": False, "mode": "vision", "model": VisionConfig.GROQ_VISION_MODEL}
+        parts: List[str] = []
+        try:
+            for tok in vision_service.stream_multiturn_query(
+                question=clean_question,
+                image_context=image_context,
+                dialogue_turns=session_turns,
+                rag_sources=source_items,
+                status_cb=status_cb,
+                cancel_event=cancel_event,
+                wait_budget_s=wait_budget_s,
+            ):
+                parts.append(tok)
+                yield "token", {"token": tok}
+        except GeneratorExit:
+            parts.clear()
+            raise
+
+        answer = vision_service.clean_vision_answer("".join(parts))
+        parts.clear()
+        ImageSessionManager.get_instance().record_turn(
+            conversation_id=conversation_id,
+            image_id=image_context.get("image_id"),
+            question=clean_question,
+            answer=answer,
+            session_token=session_token,
+        )
+        response_payload = {
+            "question": clean_question,
+            "answer": answer,
+            "sources": source_items,
+            "mode": "vision",
+            "financial_year": clean_fy,
+            "model": VisionConfig.GROQ_VISION_MODEL,
+            "reranking_metrics": None,
+            "cached": False,
+            "cache_hit": False,
+            "response_time_seconds": round(time.perf_counter() - t_total_start, 4),
+            "conversation_id": conversation_id,
+            "session_token": session_token,
+            "image_id": image_context.get("image_id"),
+            "has_image_context": True,
+        }
+        if cache_on and cache_key:
+            get_cache_instance().set_response(cache_key, response_payload)
+        yield "done", response_payload
+        return
+
+    # Path B: Standard Two-stage Text RAG streaming
+    if status_cb:
+        status_cb({"status": "retrieving", "detail": "Searching official budget documents..."})
+    initial_k = RerankingConfig.get_initial_k() if reranking_on else top_k
+    vector_service = VectorService.get_instance()
+    t_ret = time.perf_counter()
+    search_result = vector_service.similarity_search(
+        question=clean_question,
+        top_k=initial_k,
+        financial_year=clean_fy,
+    )
+    retrieval_time = round(time.perf_counter() - t_ret, 4)
+    raw_chunks = search_result.get("results", [])
+
+    reranking_metrics: Dict[str, Any] = {
+        "reranking_enabled": reranking_on,
+        "initial_retrieval_k": initial_k,
+        "chunks_retrieved": len(raw_chunks),
+        "retrieval_time_seconds": retrieval_time,
+        "reranking_time_seconds": 0.0,
+        "total_time_seconds": retrieval_time,
+        "chunks_selected": 0,
+        "model_name": RerankingConfig.CROSS_ENCODER_MODEL if reranking_on else None,
+        "model_ready": False,
+        "top_scores": [],
+        "error": None,
+    }
+
+    if reranking_on and raw_chunks:
+        reranker = get_reranker_instance()
+        chunks, rr_metrics = reranker.rerank(
+            question=clean_question,
+            chunks=raw_chunks,
+            top_k=RerankingConfig.get_final_k(),
+        )
+        reranking_metrics.update({
+            "reranking_time_seconds": rr_metrics.get("reranking_time_seconds", 0.0),
+            "total_time_seconds": round(retrieval_time + rr_metrics.get("reranking_time_seconds", 0.0), 4),
+            "chunks_selected": rr_metrics.get("chunks_out", len(chunks)),
+            "model_ready": rr_metrics.get("model_ready", False),
+            "top_scores": rr_metrics.get("top_scores", []),
+            "error": rr_metrics.get("error"),
+        })
+    else:
+        chunks = raw_chunks[:max(1, min(top_k, len(raw_chunks)))]
+        reranking_metrics["chunks_selected"] = len(chunks)
+
+    if not chunks:
+        fy_detail = f" for financial year {clean_fy}" if clean_fy else ""
+        msg = (
+            f"The available official Union Budget documents do not contain enough information "
+            f"to answer your question{fy_detail}. Please try asking about areas covered in the "
+            "ingested budget documents (e.g. Budget Speeches, Key to Budget Documents, or Receipt Budgets)."
+        )
+        yield "meta", {"cached": False, "mode": "rag", "model": model_name}
+        yield "token", {"token": msg}
+        yield "done", {
+            "question": clean_question,
+            "answer": msg,
+            "sources": [],
+            "mode": "rag",
+            "financial_year": clean_fy,
+            "model": model_name,
+            "reranking_metrics": reranking_metrics,
+            "cached": False,
+            "cache_hit": False,
+            "response_time_seconds": round(time.perf_counter() - t_total_start, 4),
+        }
+        return
+
+    t_ctx = time.perf_counter()
+    user_prompt = _build_rag_prompt(clean_question, chunks)
+    record_stage("context_construction", elapsed_ms(t_ctx), f"chunks={len(chunks)} chars={len(user_prompt)}")
+
+    from groq import Groq
+    from groq import APIStatusError, AuthenticationError, RateLimitError
+
+    max_tokens_env = os.getenv("GROQ_MAX_TOKENS", "512").strip()
+    try:
+        max_tokens = min(int(max_tokens_env), 800)
+    except ValueError:
+        max_tokens = 512
+
+    messages = [
+        {"role": "system", "content": SYSTEM_INSTRUCTION},
+        {"role": "user", "content": user_prompt},
+    ]
+
+    log_stage_event("groq_request_start", f"model={model_name} max_tokens={max_tokens} stream=true sse=true")
+    yield "meta", {"cached": False, "mode": "rag", "model": model_name}
+
+    t_groq = time.perf_counter()
+    parts = []
+    usage = None
+    active_model = model_name
+    try:
+        for ev, payload in stream_with_provider_fallback(
+            messages=messages,
+            temperature=0.2,
+            max_tokens=max_tokens,
+            requires_vision=False,
+            primary_groq_key=api_key,
+            primary_groq_model=model_name,
+            groq_client_factory=lambda k: _get_groq_client(Groq, k),
+            status_cb=status_cb,
+            cancel_event=cancel_event,
+            wait_budget_s=wait_budget_s,
+        ):
+            if ev == "reset":
+                parts.clear()
+                yield "reset", payload
+            elif ev == "token":
+                tok = payload.get("token", "")
+                if tok:
+                    parts.append(tok)
+                    yield "token", {"token": tok}
+            elif ev == "done_meta":
+                active_model = payload.get("model") or active_model
+                usage = payload.get("usage")
+    except GeneratorExit:
+        parts.clear()
+        raise
+    except (GroqUnavailable, AllProvidersUnavailable):
+        parts.clear()
+        raise
+    except NonRecoverableProviderError as nrpe:
+        parts.clear()
+        raise RuntimeError(str(nrpe)) from nrpe
+    except RateLimitError as rle:
+        parts.clear()
+        raise RuntimeError("The answer service is temporarily busy. Please try again in a moment.") from rle
+    except AuthenticationError as ae:
+        parts.clear()
+        raise RuntimeError("Groq API authentication failed. Please verify your GROQ_API_KEY in backend/.env.") from ae
+    except APIStatusError as ase:
+        parts.clear()
+        raise RuntimeError(f"LLM API error: {ase}") from ase
+    except Exception as e:
+        parts.clear()
+        raise RuntimeError(f"Failed to generate answer: {str(e)}") from e
+
+    usage_extra = (
+        f"prompt_tokens={usage.get('prompt_tokens', 0)} completion_tokens={usage.get('completion_tokens', 0)}"
+        if isinstance(usage, dict)
+        else ""
+    )
+    record_stage("groq_generation", elapsed_ms(t_groq), usage_extra)
+
+    answer = _clean_rag_answer("".join(parts))
+    parts.clear()
+
+    t_fmt = time.perf_counter()
+    source_items = _format_source_items(chunks)
+    record_stage("response_formatting", elapsed_ms(t_fmt), f"sources={len(source_items)}")
+
+    response_payload = {
+        "question": clean_question,
+        "answer": answer,
+        "sources": source_items,
+        "mode": "rag",
+        "financial_year": clean_fy,
+        "model": active_model,
+        "reranking_metrics": reranking_metrics,
+        "cached": False,
+        "cache_hit": False,
+        "response_time_seconds": round(time.perf_counter() - t_total_start, 4),
+        "conversation_id": conversation_id,
+        "session_token": session_token,
+        "has_image_context": False,
+    }
+    if cache_on and cache_key:
+        get_cache_instance().set_response(cache_key, response_payload)
+    yield "done", response_payload
 
 
 # =========================================================================

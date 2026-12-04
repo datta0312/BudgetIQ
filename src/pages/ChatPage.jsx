@@ -21,6 +21,7 @@ export default function ChatPage({
   pendingImage,
   onImageSelect,
   onImageRemove,
+  onCancelRequest,
 }) {
   const endRef = useRef(null);
 
@@ -81,25 +82,9 @@ export default function ChatPage({
                 sourcesVisible={sourcesVisible}
                 feedback={feedback[m.id]}
                 onFeedback={(type) => onFeedback(m.id, type)}
+                onCancel={onCancelRequest}
               />
             ))}
-            {loading && (
-              <div className="typing-row message-enter" role="status" aria-live="polite">
-                <div className="assistant-avatar thinking-avatar">
-                  <Sparkles size={16} />
-                </div>
-                <div className="typing-bubble">
-                  <div className="typing-dots" aria-hidden="true">
-                    <span className="typing-dot" />
-                    <span className="typing-dot" />
-                    <span className="typing-dot" />
-                  </div>
-                  <div className="typing-label">
-                    Retrieving budget excerpts…
-                  </div>
-                </div>
-              </div>
-            )}
             <div ref={endRef} />
           </div>
         )}

@@ -1,0 +1,7 @@
+This PDF has been downloaded to the local filesystem at the following path:
+C:\Users\datta\.gemini\antigravity-ide\brain\8715c92a-b0c9-4a0b-9498-871e87b86302\.tempmediaStorage\51a7ff003e2564b3.pdf
+
+Its metadata is as follows:
+Content-Type: application/pdf
+File Size: 1170226 bytes
+Source: https://www.indiabudget.gov.in/budget2019-20/doc/Budget_Speech.pdf

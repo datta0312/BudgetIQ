@@ -24,10 +24,16 @@ def start_perf_request(request_id: Optional[str] = None) -> tuple[str, Dict[str,
 
 
 def finish_perf_request(tokens: tuple) -> None:
-    """Restore previous contextvar state cleanly."""
+    """Restore previous contextvar state cleanly (safe across AnyIO streaming task contexts)."""
     tok_id, tok_map = tokens
-    _request_id_var.reset(tok_id)
-    _timings_var.reset(tok_map)
+    try:
+        _request_id_var.reset(tok_id)
+    except ValueError:
+        _request_id_var.set(None)
+    try:
+        _timings_var.reset(tok_map)
+    except ValueError:
+        _timings_var.set(None)
 
 
 def get_request_id() -> str:

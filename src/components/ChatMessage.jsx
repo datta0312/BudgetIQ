@@ -1,10 +1,10 @@
-import { Bot, UserRound, Copy, ThumbsUp, ThumbsDown, Check } from 'lucide-react';
+import { Bot, UserRound, Copy, ThumbsUp, ThumbsDown, Check, X } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import SourceCard from './SourceCard.jsx';
 import { groupSources, cleanAnswerText } from '../utils/citationUtils.js';
 
-export default function ChatMessage({ message, sourcesVisible, feedback, onFeedback }) {
+export default function ChatMessage({ message, sourcesVisible, feedback, onFeedback, onCancel }) {
   const [copied, setCopied] = useState(false);
 
   // Group raw source chunks into consolidated document citations
@@ -68,8 +68,35 @@ export default function ChatMessage({ message, sourcesVisible, feedback, onFeedb
         </div>
 
         <div className="answer-text markdown-content">
-          <ReactMarkdown>{cleanedText}</ReactMarkdown>
+          {message.isPending && !cleanedText ? (
+            <div className="typing-bubble" style={{ padding: '4px 0', background: 'transparent', border: 'none' }}>
+              <div className="typing-dots" aria-hidden="true">
+                <span className="typing-dot" />
+                <span className="typing-dot" />
+                <span className="typing-dot" />
+              </div>
+              <div className="typing-label">
+                {message.statusText || 'Queued — waiting to process…'}
+              </div>
+            </div>
+          ) : (
+            <ReactMarkdown>{cleanedText}</ReactMarkdown>
+          )}
         </div>
+
+        {(message.isPending || message.isStreaming) && onCancel && (
+          <div className="message-actions">
+            <button
+              type="button"
+              onClick={() => onCancel(message.id)}
+              aria-label="Cancel request"
+              title="Cancel this request"
+            >
+              <X size={14} />
+              <span>{message.isStreaming ? 'Stop' : 'Cancel'}</span>
+            </button>
+          </div>
+        )}
 
         {sourcesVisible && groupedSources.length > 0 && (
           <div className="sources-area">

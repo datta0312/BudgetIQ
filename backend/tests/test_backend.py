@@ -211,7 +211,7 @@ class TestBudgetIQAPI(unittest.TestCase):
                 json={"question": "What is the deficit?", "top_k": 2},
             )
             self.assertEqual(response.status_code, 429)
-            self.assertIn("temporarily rate-limited", response.json().get("detail", "").lower())
+            self.assertIn("temporarily busy", response.json().get("detail", "").lower())
             self.assertIn("Retry-After", response.headers)
 
     # 6. Additional Pre-Deployment Rigorous Tests

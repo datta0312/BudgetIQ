@@ -8,6 +8,7 @@ import SettingsPage from './pages/SettingsPage.jsx';
 import { INITIAL_CONVERSATIONS, YEARS } from './data/mockData.js';
 
 import { API_BASE_URL } from './utils/config.js';
+import { sanitizeUserError } from './utils/citationUtils.js';
 
 const STORAGE_KEY = 'budgetiq_phase1_state_v1';
 const SESSION_TOKEN_KEY = 'budgetiq_session_token';
@@ -56,10 +57,42 @@ export default function App() {
   const [activeImageId, setActiveImageId] = useState(null);
   const [activeSessionToken, setActiveSessionToken] = useState(sessionToken);
 
-  // Synchronous request-concurrency & stale-response guards
+  // Synchronous request-concurrency & per-request cancellation guards
   const inFlightRef = useRef(false);
   const requestSeqRef = useRef(0);
   const abortControllerRef = useRef(null);
+  const controllersRef = useRef({});
+  const chatEpochRef = useRef(0);
+  const lastSubmitRef = useRef({ key: '', at: 0 });
+
+  const abortAllRequests = useCallback(() => {
+    chatEpochRef.current += 1;
+    Object.values(controllersRef.current).forEach((ctrl) => {
+      try { ctrl.abort(); } catch {}
+    });
+    controllersRef.current = {};
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+  }, []);
+
+  const cancelRequest = useCallback((assistantMsgId) => {
+    const ctrl = controllersRef.current[assistantMsgId];
+    if (ctrl) {
+      try { ctrl.abort(); } catch {}
+      delete controllersRef.current[assistantMsgId];
+    }
+    setMessages(current => current.map(m => (
+      m.id === assistantMsgId
+        ? {
+            ...m,
+            isPending: false,
+            isStreaming: false,
+            statusText: '',
+            text: m.text ? `${m.text}\n\n*(Cancelled)*` : '*(Request cancelled)*',
+          }
+        : m
+    )));
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -70,8 +103,7 @@ export default function App() {
   useEffect(()=>{ try {const s=JSON.parse(localStorage.getItem('budgetiq_settings')||'null');if(s){if(typeof s.sourcesVisible==='boolean')setSourcesVisible(s.sourcesVisible);if(YEARS.includes(s.defaultYear))setDefaultYear(s.defaultYear);if(s.theme==='light'||s.theme==='dark')setTheme(s.theme);}}catch{} },[]);
 
   const startNewChat = () => {
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
+    abortAllRequests();
     requestSeqRef.current += 1;
     inFlightRef.current = false;
     setActiveId(null);
@@ -89,8 +121,7 @@ export default function App() {
   const selectConversation = id => {
     const conv=conversations.find(c=>c.id===id);
     if(!conv)return;
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
+    abortAllRequests();
     requestSeqRef.current += 1;
     inFlightRef.current = false;
     setActiveId(id);
@@ -118,13 +149,21 @@ export default function App() {
   const ask = async (question, imageFile) => {
     const text = (question ?? input).trim();
     const imageToSend = imageFile || pendingImage;
-    // Need either text or an image (or both); synchronously block duplicate submits
-    if ((!text && !imageToSend) || inFlightRef.current || loading) return;
+    if (!text && !imageToSend) return;
 
-    inFlightRef.current = true;
+    // Prevent accidental rapid double-click on identical question within 450ms
+    const submitKey = `${text}|${selectedYear}|${Boolean(imageToSend?.file)}`;
+    const nowTs = performance.now();
+    if (lastSubmitRef.current.key === submitKey && nowTs - lastSubmitRef.current.at < 450) {
+      return;
+    }
+    lastSubmitRef.current = { key: submitKey, at: nowTs };
+
+    const epochAtStart = chatEpochRef.current;
     const requestSeq = ++requestSeqRef.current;
     const controller = new AbortController();
-    abortControllerRef.current = controller;
+    const assistantMsgId = newId();
+    controllersRef.current[assistantMsgId] = controller;
 
     const clickedAt = performance.now();
     const perfLog = (stage, extra = {}) => {
@@ -140,7 +179,6 @@ export default function App() {
     const currentId = activeId || `conversation-${Date.now()}`;
     const existing = conversations.find(c => c.id === currentId);
 
-    // Build user message — include image preview if present
     const userMessage = {
       id: newId(),
       role: 'user',
@@ -148,8 +186,29 @@ export default function App() {
       imageUrl: imageToSend?.previewUrl || null,
       time: nowTime(),
     };
+    const assistantPlaceholder = {
+      id: assistantMsgId,
+      role: 'assistant',
+      responseId: 'groq-rag',
+      title: 'BudgetIQ AI',
+      text: '',
+      sources: [],
+      isPending: true,
+      isStreaming: false,
+      statusText: 'Queued — preparing request…',
+      time: nowTime(),
+    };
 
-    const nextMessages = [...(existing?.messages || messages), userMessage];
+    const upsertAssistantMessage = (fields) => {
+      if (epochAtStart !== chatEpochRef.current) return;
+      setMessages(current => {
+        const updated = current.map(m => (m.id === assistantMsgId ? { ...m, ...fields } : m));
+        setConversations(prev => prev.map(c => c.id === currentId ? { ...c, year: selectedYear, messages: updated } : c));
+        return updated;
+      });
+    };
+
+    const nextMessages = [...(existing?.messages || messages), userMessage, assistantPlaceholder];
     const displayText = text || (imageToSend ? `[Image: ${imageToSend.name}]` : '');
     const title = displayText.length > 42 ? `${displayText.slice(0,42).trim()}…` : displayText;
     const conversation = {id:currentId, title:existing?.title || title, year:selectedYear, createdAt:existing?.createdAt || 'Just now', messages:nextMessages};
@@ -159,15 +218,15 @@ export default function App() {
     setInput('');
     setPendingImage(null);
     setPage('chat');
-    setLoading(true);
     setConversations(prev => [conversation, ...prev.filter(c => c.id !== currentId)]);
 
+    let streamedText = '';
     try {
       let imageId = activeImageId;
       let currentSessionToken = activeSessionToken;
 
-      // --- Step 1: Upload image if one is attached ---
       if (imageToSend?.file) {
+        upsertAssistantMessage({ statusText: 'Uploading and analyzing image…' });
         const formData = new FormData();
         formData.append('file', imageToSend.file);
         formData.append('conversation_id', currentId);
@@ -195,14 +254,13 @@ export default function App() {
 
         const uploadData = await uploadResp.json();
         perfLog('image_upload_done');
-        if (requestSeq !== requestSeqRef.current) return;
+        if (epochAtStart !== chatEpochRef.current) return;
         imageId = uploadData.image_id;
         currentSessionToken = uploadData.session_token || currentSessionToken;
         setActiveImageId(imageId);
         setActiveSessionToken(currentSessionToken);
       }
 
-      // --- Step 2: Send chat request ---
       const payload = {
         question: text || 'Please describe this image.',
         financial_year: selectedYear && selectedYear !== 'All Years' ? selectedYear : null,
@@ -213,9 +271,12 @@ export default function App() {
 
       const chatSendAt = performance.now();
       perfLog('request_start');
-      const response = await fetch(`${API_BASE_URL}/chat`, {
+      const response = await fetch(`${API_BASE_URL}/chat/stream`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'text/event-stream',
+        },
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
@@ -239,62 +300,145 @@ export default function App() {
         throw new Error(errorDetail);
       }
 
-      const data = await response.json();
-      perfLog('full_response_received', {
-        request_id: backendRequestId,
-        chat_roundtrip_ms: Number((performance.now() - chatSendAt).toFixed(2)),
-      });
-      if (requestSeq !== requestSeqRef.current) return;
+      if (!response.body) {
+        throw new Error('Streaming response body unavailable.');
+      }
 
-      const assistantMessage = {
-        id: newId(),
-        role: 'assistant',
-        responseId: 'groq-rag',
-        title: 'BudgetIQ AI',
-        text: data.answer,
-        sources: data.sources || [],
-        mode: data.mode || 'rag',
-        financial_year: data.financial_year,
-        model: data.model,
-        has_image_context: data.has_image_context || false,
-        time: nowTime(),
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let sseBuffer = '';
+      let gotFirstToken = false;
+      let donePayload = null;
+      let streamError = null;
+
+      const processFrame = (rawFrame) => {
+        const lines = rawFrame.split(/\r?\n/);
+        let eventType = 'message';
+        const dataLines = [];
+        for (const line of lines) {
+          if (line.startsWith('event:')) {
+            eventType = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            dataLines.push(line.slice(5).trimStart());
+          }
+        }
+        if (dataLines.length === 0) return;
+        let parsed = {};
+        try {
+          parsed = JSON.parse(dataLines.join('\n'));
+        } catch {
+          return;
+        }
+
+        if (eventType === 'status' && parsed.detail) {
+          if (!gotFirstToken) {
+            upsertAssistantMessage({ statusText: parsed.detail, isPending: true });
+          }
+        } else if (eventType === 'reset') {
+          // Provider failed mid-stream; discard incomplete output and restart cleanly
+          streamedText = '';
+          gotFirstToken = false;
+          upsertAssistantMessage({
+            text: '',
+            isPending: true,
+            isStreaming: false,
+            statusText: parsed.detail || 'Preparing your answer…',
+          });
+        } else if (eventType === 'token' && typeof parsed.token === 'string') {
+          if (!gotFirstToken) {
+            gotFirstToken = true;
+            perfLog('first_token_received', {
+              request_id: parsed.request_id || backendRequestId,
+              ttft_ms: Number((performance.now() - chatSendAt).toFixed(2)),
+            });
+          }
+          streamedText += parsed.token;
+          upsertAssistantMessage({
+            text: streamedText,
+            isPending: false,
+            isStreaming: true,
+            statusText: '',
+          });
+        } else if (eventType === 'done') {
+          donePayload = parsed;
+        } else if (eventType === 'error') {
+          streamError = parsed.detail || 'Streaming error from BudgetIQ backend.';
+        }
       };
 
-      setMessages(current => {
-        const updated = [...current, assistantMessage];
-        setConversations(prev => prev.map(c => c.id === currentId ? { ...c, year: selectedYear, messages: updated } : c));
-        return updated;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (epochAtStart !== chatEpochRef.current) {
+            await reader.cancel().catch(() => {});
+            return;
+          }
+          sseBuffer += decoder.decode(value, { stream: true });
+          const frames = sseBuffer.split(/\r?\n\r?\n/);
+          sseBuffer = frames.pop() || '';
+          for (const frame of frames) {
+            if (frame.trim()) processFrame(frame);
+          }
+          if (streamError) break;
+        }
+        const tail = sseBuffer + decoder.decode();
+        if (tail.trim() && !streamError) processFrame(tail);
+      } finally {
+        reader.releaseLock();
+      }
+
+      if (epochAtStart !== chatEpochRef.current) return;
+      if (streamError) {
+        throw new Error(streamError);
+      }
+
+      const finalData = donePayload || { answer: streamedText, sources: [] };
+      perfLog('full_response_received', {
+        request_id: finalData.request_id || backendRequestId,
+        chat_roundtrip_ms: Number((performance.now() - chatSendAt).toFixed(2)),
       });
-      perfLog('total_frontend_wait', { request_id: backendRequestId });
+
+      upsertAssistantMessage({
+        text: finalData.answer ?? streamedText,
+        sources: finalData.sources || [],
+        mode: finalData.mode || 'rag',
+        financial_year: finalData.financial_year,
+        model: finalData.model,
+        has_image_context: finalData.has_image_context || false,
+        isPending: false,
+        isStreaming: false,
+        statusText: '',
+      });
+      perfLog('total_frontend_wait', { request_id: finalData.request_id || backendRequestId });
     } catch (err) {
-      if (err.name === 'AbortError' || requestSeq !== requestSeqRef.current) return;
+      if (epochAtStart !== chatEpochRef.current) return;
+      if (err.name === 'AbortError') {
+        upsertAssistantMessage({
+          isPending: false,
+          isStreaming: false,
+          statusText: '',
+          text: streamedText ? `${streamedText}\n\n*(Cancelled)*` : '*(Request cancelled)*',
+        });
+        return;
+      }
       const isConnectionError = err.name === 'TypeError' || err.message?.includes('Failed to fetch') || err.message?.includes('NetworkError');
       const errorText = isConnectionError
-        ? `⚠️ Unable to reach BudgetIQ at ${API_BASE_URL || window.location.origin}. The server may be starting or temporarily unavailable. Please try again shortly.\n\nIf this persists, check the backend deployment logs, the frontend's VITE_API_BASE_URL, and the backend's CORS_ORIGINS setting. Image uploads require the same reachable backend as text chat.`
-        : `⚠️ Error from BudgetIQ backend: ${err.message}`;
+        ? `⚠️ Unable to reach BudgetIQ at ${API_BASE_URL || window.location.origin}. The server may be starting or temporarily unavailable. Please try again shortly.`
+        : `⚠️ ${sanitizeUserError(err.message)}`;
 
-      const assistantErrorMessage = {
-        id: newId(),
-        role: 'assistant',
-        title: 'Backend connection error',
+      upsertAssistantMessage({
+        title: isConnectionError ? 'Backend connection error' : 'BudgetIQ AI',
         text: errorText,
         sources: [],
         isError: true,
-        time: nowTime(),
-      };
-
-      setMessages(current => {
-        const updated = [...current, assistantErrorMessage];
-        setConversations(prev => prev.map(c => c.id === currentId ? { ...c, year: selectedYear, messages: updated } : c));
-        return updated;
+        isPending: false,
+        isStreaming: false,
+        statusText: '',
       });
       perfLog('request_error', { error: err.message });
     } finally {
-      if (requestSeq === requestSeqRef.current) {
-        abortControllerRef.current = null;
-        inFlightRef.current = false;
-        setLoading(false);
-      }
+      delete controllersRef.current[assistantMsgId];
     }
   };
 
@@ -340,6 +484,7 @@ export default function App() {
             pendingImage={pendingImage}
             onImageSelect={handleImageSelect}
             onImageRemove={handleImageRemove}
+            onCancelRequest={cancelRequest}
           />
         ) : page === 'docs' ? (
           <DocumentLibraryPage />

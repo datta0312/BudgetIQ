@@ -148,3 +148,19 @@ export function cleanAnswerText(text) {
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
+
+/**
+ * Sanitize backend error strings so provider names, HTTP 429s, or technical
+ * rate-limit messages are never shown to end users.
+ *
+ * @param {string} rawMessage
+ * @returns {string}
+ */
+export function sanitizeUserError(rawMessage) {
+  const msg = String(rawMessage || '').trim();
+  if (!msg) return 'The answer service is temporarily busy. Please try again in a moment.';
+  if (/(\b429\b|groq|gemini|openrouter|rate[\s-]?limit|too many requests|quota|retry in \d+|traceback|stack)/i.test(msg)) {
+    return 'The answer service is temporarily busy. Please try again in a moment.';
+  }
+  return msg;
+}

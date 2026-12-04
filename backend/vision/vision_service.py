@@ -16,7 +16,13 @@ from dotenv import load_dotenv
 from pathlib import Path
 from runtime_resources import serialized_model_work
 from perf_timing import record_stage, log_stage_event, elapsed_ms
-from groq_transport import complete, GroqUnavailable
+from groq_transport import complete, complete_with_schedule, stream_complete_with_schedule, GroqUnavailable
+from services.llm_router import (
+    complete_with_provider_fallback,
+    stream_with_provider_fallback,
+    AllProvidersUnavailable,
+    NonRecoverableProviderError,
+)
 
 from vision.config import VisionConfig
 
@@ -89,66 +95,59 @@ class VisionService:
         return cls._instance
 
     def extract_structured_analysis(self, image_data_url: str) -> str:
-        """Call Groq vision model to produce a detailed markdown extraction of the image."""
-        client = get_groq_vision_client()
+        """Call vision-capable provider chain (Groq -> Gemini -> OpenRouter) for structured extraction."""
         model_name = VisionConfig.GROQ_VISION_MODEL
-
+        messages = [
+            {"role": "system", "content": EXTRACTION_SYSTEM_INSTRUCTION},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Please provide an exhaustive extraction of all text, tables, and numerical allocations in this image."},
+                    {"type": "image_url", "image_url": {"url": image_data_url}},
+                ],
+            },
+        ]
         try:
             logger.info(f"Extracting structured table/chart data with vision model '{model_name}'...")
             log_stage_event("vision_extraction_groq_start", f"model={model_name}")
             t_vis_ext = time.perf_counter()
-            completion = complete(client,
-                model=model_name,
-                messages=[
-                    {"role": "system", "content": EXTRACTION_SYSTEM_INSTRUCTION},
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": "Please provide an exhaustive extraction of all text, tables, and numerical allocations in this image."},
-                            {"type": "image_url", "image_url": {"url": image_data_url}},
-                        ],
-                    },
-                ],
+            res = complete_with_provider_fallback(
+                messages=messages,
                 temperature=0.1,
                 max_tokens=1024,
+                requires_vision=True,
+                groq_client_factory=lambda _: get_groq_vision_client(),
             )
             record_stage("vision_extraction_groq", elapsed_ms(t_vis_ext))
-            analysis = (completion.choices[0].message.content or "").strip()
-            return analysis or "No structured data could be extracted from this image."
-        except GroqUnavailable:
+            return (res.get("text") or "").strip() or "No structured data could be extracted from this image."
+        except (GroqUnavailable, AllProvidersUnavailable):
             raise
+        except NonRecoverableProviderError as nrpe:
+            raise RuntimeError(str(nrpe)) from nrpe
         except Exception as e:
             logger.error(f"Structured vision extraction failed: {e}")
             raise RuntimeError(f"Vision model extraction failed: {str(e)}") from e
 
-    def answer_multiturn_query(
+    def _build_multiturn_messages(
         self,
         question: str,
         image_context: Dict[str, Any],
         dialogue_turns: Optional[List[Dict[str, Any]]] = None,
         rag_sources: Optional[List[Dict[str, Any]]] = None,
-    ) -> str:
-        """Answer a question in an ongoing image conversation using image + history + prompt."""
-        client = get_groq_vision_client()
-        model_name = VisionConfig.GROQ_VISION_MODEL
+    ) -> List[Dict[str, Any]]:
+        """Build multi-turn vision prompt messages and load only the selected image from disk."""
         turns = dialogue_turns or []
-
-        # Build message history
         messages: List[Dict[str, Any]] = [
             {"role": "system", "content": VISION_SYSTEM_INSTRUCTION}
         ]
-
-        # Append previous multi-turn conversation dialogue
-        for turn in turns[-6:]:  # Keep recent history for context
+        for turn in turns[-6:]:
             messages.append({"role": "user", "content": turn["question"]})
             messages.append({"role": "assistant", "content": turn["answer"]})
 
-        # Build augmented prompt text
         prompt_parts = [
             f"User Question: {question}\n",
             f"--- Structured Table/Data Extraction from Uploaded Image ---\n{image_context.get('structured_analysis', '')}\n",
         ]
-
         if rag_sources:
             doc_context_blocks = []
             for idx, s in enumerate(rag_sources[:4], 1):
@@ -161,13 +160,11 @@ class VisionService:
                 + "\n\n".join(doc_context_blocks)
                 + "\n(Use this only if the user query asks to compare with official budget records.)\n"
             )
-
         prompt_text = "\n".join(prompt_parts)
 
-        # Materialize only the selected image for this request, never all session images.
         t_img_load = time.perf_counter()
         from vision.image_processor import format_data_url
-        data_url = image_context.get("data_url")  # Legacy sessions remain readable.
+        data_url = image_context.get("data_url")
         if not data_url:
             image_path = Path(image_context["file_path"])
             if not image_path.is_file():
@@ -177,7 +174,6 @@ class VisionService:
             data_url = format_data_url(image_path.read_bytes(), image_context["mime_type"])
         record_stage("vision_image_load_base64", elapsed_ms(t_img_load))
 
-        # Current user turn passes both prompt text and the original image data URL
         messages.append({
             "role": "user",
             "content": [
@@ -185,25 +181,81 @@ class VisionService:
                 {"type": "image_url", "image_url": {"url": data_url}},
             ],
         })
+        return messages
+
+    @staticmethod
+    def clean_vision_answer(raw_answer: str) -> str:
+        cleaned = re.sub(r'\(?\b[Cc]hunk\s*ID:\s*[a-zA-Z0-9_\-]+\)?', '', raw_answer)
+        cleaned = re.sub(r'\b(?:bs|bag|key|rec|fb|afs)-\d{4}-\d{2}-c\d{4}\b', '', cleaned, flags=re.IGNORECASE)
+        return cleaned.strip() or "I was unable to answer based on the provided image."
+
+    def answer_multiturn_query(
+        self,
+        question: str,
+        image_context: Dict[str, Any],
+        dialogue_turns: Optional[List[Dict[str, Any]]] = None,
+        rag_sources: Optional[List[Dict[str, Any]]] = None,
+    ) -> str:
+        """Answer a question in an ongoing image conversation using image + history + prompt."""
+        model_name = VisionConfig.GROQ_VISION_MODEL
+        messages = self._build_multiturn_messages(question, image_context, dialogue_turns, rag_sources)
 
         try:
             logger.info(f"Generating vision answer using '{model_name}'")
             log_stage_event("vision_groq_start", f"model={model_name}")
             t_vis_gen = time.perf_counter()
-            completion = complete(client,
-                model=model_name,
+            res = complete_with_provider_fallback(
                 messages=messages,
                 temperature=0.2,
                 max_tokens=800,
+                requires_vision=True,
+                groq_client_factory=lambda _: get_groq_vision_client(),
             )
             record_stage("vision_groq_generation", elapsed_ms(t_vis_gen))
-            raw_answer = (completion.choices[0].message.content or "").strip()
-            # Clean accidental raw chunk ID mentions
-            cleaned = re.sub(r'\(?\b[Cc]hunk\s*ID:\s*[a-zA-Z0-9_\-]+\)?', '', raw_answer)
-            cleaned = re.sub(r'\b(?:bs|bag|key|rec|fb|afs)-\d{4}-\d{2}-c\d{4}\b', '', cleaned, flags=re.IGNORECASE)
-            return cleaned.strip() or "I was unable to answer based on the provided image."
-        except GroqUnavailable:
+            return self.clean_vision_answer(res.get("text") or "")
+        except (GroqUnavailable, AllProvidersUnavailable):
             raise
+        except NonRecoverableProviderError as nrpe:
+            raise RuntimeError(str(nrpe)) from nrpe
         except Exception as e:
             logger.error(f"Vision answer generation failed: {e}")
+            raise RuntimeError(f"Failed to generate vision answer: {str(e)}") from e
+
+    def stream_multiturn_query(
+        self,
+        question: str,
+        image_context: Dict[str, Any],
+        dialogue_turns: Optional[List[Dict[str, Any]]] = None,
+        rag_sources: Optional[List[Dict[str, Any]]] = None,
+        status_cb=None,
+        cancel_event=None,
+        wait_budget_s: Optional[float] = None,
+    ):
+        """Stream vision answer tokens progressively across vision-capable providers."""
+        model_name = VisionConfig.GROQ_VISION_MODEL
+        messages = self._build_multiturn_messages(question, image_context, dialogue_turns, rag_sources)
+
+        logger.info(f"Streaming vision answer using '{model_name}'")
+        log_stage_event("vision_groq_start", f"model={model_name} stream=true")
+        t_vis_gen = time.perf_counter()
+        try:
+            for ev, payload in stream_with_provider_fallback(
+                messages=messages,
+                temperature=0.2,
+                max_tokens=800,
+                requires_vision=True,
+                groq_client_factory=lambda _: get_groq_vision_client(),
+                status_cb=status_cb,
+                cancel_event=cancel_event,
+                wait_budget_s=wait_budget_s,
+            ):
+                if ev == "token" and payload.get("token"):
+                    yield payload["token"]
+            record_stage("vision_groq_generation", elapsed_ms(t_vis_gen))
+        except (GroqUnavailable, AllProvidersUnavailable):
+            raise
+        except NonRecoverableProviderError as nrpe:
+            raise RuntimeError(str(nrpe)) from nrpe
+        except Exception as e:
+            logger.error(f"Vision streaming answer failed: {e}")
             raise RuntimeError(f"Failed to generate vision answer: {str(e)}") from e

@@ -15,6 +15,7 @@ for _setting in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 from runtime_resources import log_memory
 from groq_transport import GroqUnavailable
+from services.llm_router import AllProvidersUnavailable, validate_provider_keys_on_startup
 from perf_timing import start_perf_request, finish_perf_request, record_stage, log_stage_event, elapsed_ms
 from starlette.concurrency import run_in_threadpool
 
@@ -22,10 +23,14 @@ from typing import Optional, List
 from pathlib import Path
 import secrets
 import time
+import json
+import contextvars
+import threading
 import asyncio
-from fastapi import FastAPI, HTTPException, status, Query, UploadFile, File, Form, Header
+from collections import deque
+from fastapi import FastAPI, HTTPException, Request, status, Query, UploadFile, File, Form, Header
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from schemas import (
     ChatRequest,
@@ -112,6 +117,35 @@ app = FastAPI(
 # Admit one expensive request before multipart parsing / base64 allocation.
 _work_gate = asyncio.Lock()
 _active_work_label: Optional[str] = None
+_chat_wait_queue: deque[str] = deque()
+_MAX_CHAT_QUEUE = max(4, int(os.getenv("MAX_CHAT_QUEUE", "32")))
+
+
+async def _acquire_work_gate_queued(req_id: str, label: str, timeout_s: float = 60.0) -> bool:
+    """Wait in strict FIFO order for _work_gate without busy spinning."""
+    global _active_work_label
+    if len(_chat_wait_queue) >= _MAX_CHAT_QUEUE:
+        return False
+    _chat_wait_queue.append(req_id)
+    deadline = time.monotonic() + timeout_s
+    try:
+        while True:
+            is_head = _chat_wait_queue and _chat_wait_queue[0] == req_id
+            if is_head and not _work_gate.locked():
+                try:
+                    await asyncio.wait_for(_work_gate.acquire(), timeout=0.05)
+                    _active_work_label = label
+                    return True
+                except asyncio.TimeoutError:
+                    pass
+            if time.monotonic() >= deadline:
+                return False
+            await asyncio.sleep(0.05)
+    finally:
+        try:
+            _chat_wait_queue.remove(req_id)
+        except ValueError:
+            pass
 
 
 @app.middleware("http")
@@ -125,20 +159,28 @@ async def limit_memory_concurrency(request, call_next):
             return JSONResponse(status_code=413, content={"detail": "Request body exceeds upload limit"})
         original_receive = request._receive
         received = 0
+        body_complete = False
 
         async def bounded_receive():
-            nonlocal received
+            nonlocal received, body_complete
+            if body_complete:
+                return await original_receive()
             try:
                 message = await asyncio.wait_for(original_receive(), timeout=30)
             except asyncio.TimeoutError:
                 raise HTTPException(status_code=408, detail="Request body timeout")
-            received += len(message.get("body", b""))
-            if received > max_body:
-                raise HTTPException(status_code=413, detail="Request body exceeds upload limit")
+            if message.get("type") == "http.request":
+                received += len(message.get("body", b""))
+                if received > max_body:
+                    raise HTTPException(status_code=413, detail="Request body exceeds upload limit")
+                if not message.get("more_body", False):
+                    body_complete = True
+            else:
+                body_complete = True
             return message
 
         request._receive = bounded_receive
-    if request.method != "POST" or request.url.path in ("/cache/clear", "/chat"):
+    if request.method != "POST" or request.url.path in ("/cache/clear", "/chat", "/chat/stream"):
         return await call_next(request)
     if _work_gate.locked():
         busy_reason = f" ({_active_work_label} in progress)" if _active_work_label else ""
@@ -198,6 +240,7 @@ async def validate_persistent_storage():
     from pathlib import Path as _Path
 
     data_dir = _Path(__file__).resolve().parent / "data"
+    validate_provider_keys_on_startup()
     critical_dirs = {
         "documents": data_dir / "documents",
         "extracted": data_dir / "extracted",
@@ -363,16 +406,13 @@ async def post_chat(payload: ChatRequest):
             return JSONResponse(content=cached_fast, headers={"X-Request-Id": req_id})
 
         t_gate = time.perf_counter()
-        try:
-            await asyncio.wait_for(_work_gate.acquire(), timeout=0.1)
-            acquired_gate = True
-            _active_work_label = "/chat"
-        except asyncio.TimeoutError:
+        acquired_gate = await _acquire_work_gate_queued(req_id, "/chat", timeout_s=60.0)
+        if not acquired_gate:
             busy_reason = f" ({_active_work_label} in progress)" if _active_work_label else ""
             return JSONResponse(
                 status_code=503,
                 headers={"Retry-After": "2", "X-Request-Id": req_id},
-                content={"detail": f"Backend is processing another request{busy_reason}. Please retry shortly."},
+                content={"detail": f"Backend queue is full or busy{busy_reason}. Please retry shortly."},
             )
         record_stage("work_gate_wait", elapsed_ms(t_gate))
 
@@ -386,7 +426,7 @@ async def post_chat(payload: ChatRequest):
         )
         record_stage("total", elapsed_ms(t_endpoint_start))
         return JSONResponse(content=response_data, headers={"X-Request-Id": req_id})
-    except GroqUnavailable as exc:
+    except (GroqUnavailable, AllProvidersUnavailable) as exc:
         return JSONResponse(status_code=exc.status_code,
                             headers={"Retry-After": str(exc.retry_after), "X-Request-Id": req_id},
                             content={"detail": str(exc)})
@@ -416,6 +456,223 @@ async def post_chat(payload: ChatRequest):
             _active_work_label = None
             _work_gate.release()
         finish_perf_request(perf_tokens)
+
+
+def _format_sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@app.post(
+    "/chat/stream",
+    summary="Stream Budget Question Response via SSE",
+    tags=["Chat"],
+)
+async def post_chat_stream(payload: ChatRequest, request: Request):
+    """Stream token-by-token RAG or Vision answers via Server-Sent Events after retrieval completes."""
+    global _active_work_label
+    t_endpoint_start = time.perf_counter()
+    req_id, _, perf_tokens = start_perf_request()
+    log_stage_event("request_received", "endpoint=/chat/stream")
+    acquired_gate = False
+    try:
+        from services.chat_service import try_get_cached_chat_response, iter_rag_chat_stream
+
+        t_val = time.perf_counter()
+        query_text = payload.get_query()
+        record_stage("request_validation", elapsed_ms(t_val))
+
+        # Fast-path text cache hit without waiting behind _work_gate
+        cached_fast = try_get_cached_chat_response(
+            question=query_text,
+            financial_year=payload.financial_year,
+            top_k=payload.top_k or 5,
+            conversation_id=payload.conversation_id,
+            image_id=payload.image_id,
+        )
+        if cached_fast is not None:
+            if payload.session_token:
+                cached_fast["session_token"] = payload.session_token
+            record_stage("total", elapsed_ms(t_endpoint_start))
+            finish_perf_request(perf_tokens)
+
+            async def cached_stream():
+                yield _format_sse("meta", {
+                    "request_id": req_id,
+                    "cached": True,
+                    "mode": cached_fast.get("mode", "rag"),
+                    "model": cached_fast.get("model"),
+                })
+                if cached_fast.get("answer"):
+                    yield _format_sse("token", {"request_id": req_id, "token": cached_fast["answer"]})
+                yield _format_sse("done", {"request_id": req_id, **cached_fast})
+
+            return StreamingResponse(
+                cached_stream(),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "Connection": "keep-alive",
+                    "X-Accel-Buffering": "no",
+                    "X-Request-Id": req_id,
+                },
+            )
+
+        if len(_chat_wait_queue) >= _MAX_CHAT_QUEUE:
+            finish_perf_request(perf_tokens)
+            return JSONResponse(
+                status_code=503,
+                headers={"Retry-After": "2", "X-Request-Id": req_id},
+                content={"detail": "Request queue is currently full. Please retry shortly."},
+            )
+
+        ctx = contextvars.copy_context()
+
+        async def event_stream():
+            nonlocal acquired_gate
+            global _active_work_label
+            cancel_event = threading.Event()
+            status_events: deque[dict] = deque()
+            gen = None
+            enqueued = False
+            try:
+                if _work_gate.locked() or _chat_wait_queue:
+                    _chat_wait_queue.append(req_id)
+                    enqueued = True
+                    pos = len(_chat_wait_queue)
+                    yield _format_sse("status", {
+                        "request_id": req_id,
+                        "status": "queued",
+                        "position": pos,
+                        "detail": f"Queued (#{pos}) — waiting to process...",
+                    })
+                else:
+                    _chat_wait_queue.append(req_id)
+                    enqueued = True
+
+                t_gate = time.perf_counter()
+                gate_deadline = time.monotonic() + float(os.getenv("CHAT_QUEUE_TIMEOUT_SECONDS", "90"))
+                while True:
+                    if await request.is_disconnected():
+                        cancel_event.set()
+                        log_stage_event("client_disconnected", "endpoint=/chat/stream stage=queued")
+                        return
+                    is_head = _chat_wait_queue and _chat_wait_queue[0] == req_id
+                    if is_head and not _work_gate.locked():
+                        try:
+                            await asyncio.wait_for(_work_gate.acquire(), timeout=0.05)
+                            acquired_gate = True
+                            _active_work_label = "/chat/stream"
+                            break
+                        except asyncio.TimeoutError:
+                            pass
+                    if time.monotonic() >= gate_deadline:
+                        yield _format_sse("error", {
+                            "request_id": req_id,
+                            "detail": "Request timed out while waiting in queue. Please try again.",
+                            "status": 503,
+                            "retry_after": 2,
+                        })
+                        return
+                    await asyncio.sleep(0.05)
+
+                if enqueued:
+                    try:
+                        _chat_wait_queue.remove(req_id)
+                    except ValueError:
+                        pass
+                    enqueued = False
+                record_stage("work_gate_wait", elapsed_ms(t_gate))
+
+                yield _format_sse("status", {
+                    "request_id": req_id,
+                    "status": "processing",
+                    "detail": "Searching official budget documents...",
+                })
+
+                gen = iter_rag_chat_stream(
+                    question=query_text,
+                    financial_year=payload.financial_year,
+                    top_k=payload.top_k or 5,
+                    conversation_id=payload.conversation_id,
+                    image_id=payload.image_id,
+                    session_token=payload.session_token,
+                    status_cb=status_events.append,
+                    cancel_event=cancel_event,
+                )
+                _SENTINEL = object()
+
+                def _next_item():
+                    return next(gen, _SENTINEL)
+
+                while True:
+                    if await request.is_disconnected():
+                        cancel_event.set()
+                        log_stage_event("client_disconnected", "endpoint=/chat/stream")
+                        break
+                    item = await run_in_threadpool(ctx.run, _next_item)
+                    while status_events:
+                        yield _format_sse("status", {"request_id": req_id, **status_events.popleft()})
+                    if item is _SENTINEL:
+                        break
+                    event_name, data = item
+                    payload_out = {"request_id": req_id, **data}
+                    if event_name == "done":
+                        record_stage("total", elapsed_ms(t_endpoint_start))
+                    yield _format_sse(event_name, payload_out)
+            except (GroqUnavailable, AllProvidersUnavailable) as exc:
+                yield _format_sse("error", {
+                    "request_id": req_id,
+                    "detail": str(exc),
+                    "status": exc.status_code,
+                    "retry_after": exc.retry_after,
+                })
+            except PermissionError as pe:
+                yield _format_sse("error", {"request_id": req_id, "detail": str(pe), "status": 403})
+            except ValueError as ve:
+                yield _format_sse("error", {"request_id": req_id, "detail": str(ve), "status": 400})
+            except RuntimeError as re_err:
+                yield _format_sse("error", {"request_id": req_id, "detail": str(re_err), "status": 503})
+            except Exception as exc:
+                logger.exception(f"Unexpected streaming chat error: {exc}")
+                yield _format_sse("error", {
+                    "request_id": req_id,
+                    "detail": "An unexpected error occurred during chat streaming. Please try again later.",
+                    "status": 500,
+                })
+            finally:
+                cancel_event.set()
+                if enqueued:
+                    try:
+                        _chat_wait_queue.remove(req_id)
+                    except ValueError:
+                        pass
+                if gen is not None:
+                    try:
+                        await run_in_threadpool(gen.close)
+                    except Exception:
+                        pass
+                if acquired_gate:
+                    acquired_gate = False
+                    _active_work_label = None
+                    _work_gate.release()
+                finish_perf_request(perf_tokens)
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+                "X-Request-Id": req_id,
+            },
+        )
+    except Exception:
+        if acquired_gate:
+            _active_work_label = None
+            _work_gate.release()
+        finish_perf_request(perf_tokens)
+        raise
 
 
 @app.post(
